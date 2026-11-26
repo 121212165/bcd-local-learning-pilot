@@ -1,0 +1,141 @@
+{
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "schemaRef",
+    "sampleId",
+    "synthetic",
+    "syntheticNotice",
+    "createdAt",
+    "sourceDocs",
+    "request",
+    "citationPolicy"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "schemaRef": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sampleId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "synthetic": {
+      "const": true
+    },
+    "syntheticNotice": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sourceDocs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "sourceId",
+          "docType",
+          "synthetic",
+          "text",
+          "sha256",
+          "offsetEncoding",
+          "allowedRefRange"
+        ],
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "docType": {
+            "enum": [
+              "synthetic_segment"
+            ]
+          },
+          "synthetic": {
+            "const": true
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "offsetEncoding": {
+            "const": "UTF-16 code units, zero-based, start inclusive, end exclusive"
+          },
+          "allowedRefRange": {
+            "type": "object",
+            "required": [
+              "start",
+              "end"
+            ],
+            "properties": {
+              "start": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "request": {
+      "type": "object",
+      "required": [
+        "targetType",
+        "requiredDraftFields",
+        "maxClaims",
+        "outputLanguage"
+      ],
+      "properties": {
+        "targetType": {
+          "enum": [
+            "knowledge_explanation+common_mistake+single_choice"
+          ]
+        },
+        "requiredDraftFields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "maxClaims": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "outputLanguage": {
+          "enum": [
+            "zh-CN"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "citationPolicy": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "schemaId": "c-input-schema-1.0",
+  "version": "1.0",
+  "dialect": "JSON Schema draft-07 子集：type/required/properties/items/const/minLength/maxLength/minItems/maxItems/enum/minimum/maximum/additionalProperties；非完整实现"
+}

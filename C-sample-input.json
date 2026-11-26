@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "1.0",
+  "schemaRef": "C-input-schema.json",
+  "sampleId": "c-sample-001",
+  "synthetic": true,
+  "syntheticNotice": "全部文本为人工合成的结构演示，不是课程原话或医学事实。",
+  "createdAt": "2026-11-26T17:54:21+08:00",
+  "sourceDocs": [
+    {
+      "sourceId": "S1",
+      "docType": "synthetic_segment",
+      "synthetic": true,
+      "text": "【合成样例·非医学事实】虚构资料把物质 A 到物质 B 的转化写成两步。第一步由一个称为“调节环节甲”的环节控制，第二步不改变物质总量。虚构资料还称，物质 B 会通过“清除环节乙”被移除，且这个过程与时间无关。以上名称、步骤和关系都是结构演示，不对应任何真实药物、受体或人体过程。",
+      "sha256": "f821fdd4ace7eb7c8d6d11372daba50d664e89511fd2238c0f791a3e1f65bf9a",
+      "offsetEncoding": "UTF-16 code units, zero-based, start inclusive, end exclusive",
+      "allowedRefRange": {
+        "start": 0,
+        "end": 140
+      }
+    }
+  ],
+  "request": {
+    "targetType": "knowledge_explanation+common_mistake+single_choice",
+    "requiredDraftFields": [
+      "knowledgePoint",
+      "explanation",
+      "commonMistake",
+      "mcq",
+      "review"
+    ],
+    "maxClaims": 6,
+    "outputLanguage": "zh-CN"
+  },
+  "citationPolicy": "所有内容必须有有效引用；unsupported 实际断言即使登记仍待审且不可发布；未生成内容的缺口仅登记。"
+}

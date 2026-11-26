@@ -1,0 +1,139 @@
+{
+  "draftId": "c-draft-001",
+  "sampleId": "c-sample-001",
+  "synthetic": true,
+  "draftStatus": "needs_human_review",
+  "templateVersion": "c-sample-template-v1",
+  "generator": {
+    "mode": "deterministic_template",
+    "modelCalled": false,
+    "model": null,
+    "note": "本地确定性合成模板，未调用模型。"
+  },
+  "knowledgePoint": {
+    "id": "synth-kp-001",
+    "title": "示例物质 A 到 B 的两步转化（结构演示）",
+    "claims": [
+      {
+        "claimId": "synth-c1",
+        "text": "虚构资料把物质 A 到物质 B 描述为两步转化。",
+        "support": "supported",
+        "sourceRef": {
+          "sourceId": "S1",
+          "start": 12,
+          "end": 36,
+          "quote": "虚构资料把物质 A 到物质 B 的转化写成两步。"
+        }
+      },
+      {
+        "claimId": "synth-c2",
+        "text": "第一步由“调节环节甲”控制。",
+        "support": "supported",
+        "sourceRef": {
+          "sourceId": "S1",
+          "start": 36,
+          "end": 56,
+          "quote": "第一步由一个称为“调节环节甲”的环节控制"
+        }
+      },
+      {
+        "claimId": "synth-c3",
+        "text": "物质 B 通过“清除环节乙”被移除。",
+        "support": "supported",
+        "sourceRef": {
+          "sourceId": "S1",
+          "start": 75,
+          "end": 93,
+          "quote": "物质 B 会通过“清除环节乙”被移除"
+        }
+      }
+    ]
+  },
+  "explanation": {
+    "text": "合成样例把转化写成两步，第一步由“调节环节甲”控制。",
+    "sourceRefs": [
+      {
+        "sourceId": "S1",
+        "start": 12,
+        "end": 36,
+        "quote": "虚构资料把物质 A 到物质 B 的转化写成两步。"
+      },
+      {
+        "sourceId": "S1",
+        "start": 36,
+        "end": 56,
+        "quote": "第一步由一个称为“调节环节甲”的环节控制"
+      }
+    ]
+  },
+  "commonMistake": {
+    "text": "易错点：把“调节环节甲”误当成清除环节。",
+    "sourceRefs": [
+      {
+        "sourceId": "S1",
+        "start": 36,
+        "end": 56,
+        "quote": "第一步由一个称为“调节环节甲”的环节控制"
+      },
+      {
+        "sourceId": "S1",
+        "start": 75,
+        "end": 93,
+        "quote": "物质 B 会通过“清除环节乙”被移除"
+      }
+    ]
+  },
+  "mcq": {
+    "stem": "合成样例中，控制第一步转化的是？",
+    "options": [
+      {
+        "key": "A",
+        "text": "清除环节乙"
+      },
+      {
+        "key": "B",
+        "text": "调节环节甲"
+      },
+      {
+        "key": "C",
+        "text": "物质总量"
+      },
+      {
+        "key": "D",
+        "text": "时间因素"
+      }
+    ],
+    "answer": "B",
+    "explanation": {
+      "text": "第一步由调节环节甲控制；清除环节乙负责移除物质 B。",
+      "sourceRefs": [
+        {
+          "sourceId": "S1",
+          "start": 36,
+          "end": 56,
+          "quote": "第一步由一个称为“调节环节甲”的环节控制"
+        },
+        {
+          "sourceId": "S1",
+          "start": 75,
+          "end": 93,
+          "quote": "物质 B 会通过“清除环节乙”被移除"
+        }
+      ]
+    }
+  },
+  "unsupportedFields": [
+    {
+      "claimId": "synth-clinical",
+      "field": "clinicalUse",
+      "support": "unsupported",
+      "reason": "合成样例不含临床信息；不生成无来源的临床用途断言。"
+    }
+  ],
+  "review": {
+    "required": true,
+    "reviewer": null,
+    "reviewedAt": null,
+    "medicalReviewStatus": "not_performed"
+  }
+}

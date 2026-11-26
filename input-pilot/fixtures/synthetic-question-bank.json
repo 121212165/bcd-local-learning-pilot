@@ -1,0 +1,15 @@
+{
+  "synthetic": true,
+  "notice": "合成结构化题库，非真实考题。",
+  "questions": [
+    {
+      "id": "q1",
+      "stem": "虚构题干甲",
+      "options": [
+        "A",
+        "B"
+      ],
+      "answer": "A"
+    }
+  ]
+}

@@ -1,0 +1,339 @@
+{
+  "schemaVersion": "1.1",
+  "stage": "E",
+  "syntheticOnly": true,
+  "generatedBy": "input-pilot/scripts/input_contract.py",
+  "legend": {
+    "designSupport": "设计层面是否支持该来源/格式的本地处理",
+    "syntheticVerified": "本阶段是否用人工合成 fixture 验证过状态与元数据行为",
+    "realSourceVerified": "是否用真实来源验证过该行声明的处理范围；仅 exam-legacy-office 为 true（单份真实 .doc 的本地转换与文本抽取）",
+    "supported": "可在本地完成声明的元数据/文本处理",
+    "needs_manual_conversion": "需人工转换为受支持格式后才能进入流程",
+    "unsupported": "本阶段暂不支持，导入会被阻断",
+    "stages": {
+      "typeRecognition": "是否做文件签名/结构识别（不只依赖扩展名）",
+      "rawByteHash": "是否读取原始字节并计算 SHA-256",
+      "localConversion": "none=不转换；offline_converter=调用本机离线转换器（LibreOffice）生成中间文本",
+      "textExtraction": "none=不抽取；direct_decode=直接解码文本；via_offline_converter=经离线转换后抽取文本",
+      "questionStructureParsing": "none=不解析；structural_summary=只做顶层结构/题目数量摘要，不解析题干与答案",
+      "ocr": "none=不做 OCR"
+    }
+  },
+  "rows": [
+    {
+      "rowId": "web-url",
+      "sourceType": "web_url",
+      "mediaType": "*",
+      "designSupport": "supported",
+      "scope": "仅本地格式校验与权限状态分类；不发起网络请求，不获取媒体/转写。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": false,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["无法判断链接当前是否可达。", "登录/权限/过期状态只来自导入方声明。", "url_only 不等于已取得录音或逐字稿。"]
+    },
+    {
+      "rowId": "audio-wav",
+      "sourceType": "local_audio",
+      "mediaType": "audio/wav",
+      "designSupport": "supported",
+      "scope": "格式识别、stat 大小、SHA-256、WAV 头解析时长；不播放、不解码、不转写。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["仅解析 RIFF 头字段，校验采样率/通道/位深但不验证音频可听性。", "不做语音识别。"]
+    },
+    {
+      "rowId": "audio-mpeg",
+      "sourceType": "local_audio",
+      "mediaType": "audio/mpeg",
+      "designSupport": "supported",
+      "scope": "格式识别、stat 大小、SHA-256；时长与解码未实现。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["无解码器时 durationSeconds 为 null。", "不播放、不转写。"]
+    },
+    {
+      "rowId": "audio-mp4",
+      "sourceType": "local_audio",
+      "mediaType": "audio/mp4",
+      "designSupport": "supported",
+      "scope": "格式识别、stat 大小、SHA-256；时长与解码未实现。",
+      "syntheticVerified": false,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["本阶段未生成 m4a 合成 fixture，仅保留设计位。", "不播放、不转写。"]
+    },
+    {
+      "rowId": "local-text",
+      "sourceType": "local_text",
+      "mediaType": "text/plain",
+      "designSupport": "supported",
+      "scope": "编码识别（UTF-8/UTF-16/GB18030）、字符数、行数与 UTF-16 行偏移、SHA-256。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "direct_decode",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["只处理合成文本；真实文本本阶段不读取。", "行偏移不携带音频时间戳。"]
+    },
+    {
+      "rowId": "platform-text-export",
+      "sourceType": "platform_text_export",
+      "mediaType": "text/plain",
+      "designSupport": "supported",
+      "scope": "同本地文本：编码识别、字符/行统计、行偏移、SHA-256。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "direct_decode",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["不验证导出文本与录音的一一对应关系。", "真实导出本阶段不读取。"]
+    },
+    {
+      "rowId": "exam-text",
+      "sourceType": "exam_material",
+      "mediaType": "text/plain",
+      "designSupport": "supported",
+      "scope": "编码识别、字符/行统计、行偏移、SHA-256。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "direct_decode",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["不解析题型、不核验答案。"]
+    },
+    {
+      "rowId": "exam-json-bank",
+      "sourceType": "exam_material",
+      "mediaType": "application/json",
+      "designSupport": "supported",
+      "scope": "JSON 可解析性、顶层键与题目数量摘要、SHA-256；不复制题干正文。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "direct_decode",
+        "questionStructureParsing": "structural_summary",
+        "ocr": "none"
+      },
+      "limitations": ["结构摘要不校验题目正确性、选项完整性或医学事实。"]
+    },
+    {
+      "rowId": "exam-pdf",
+      "sourceType": "exam_material",
+      "mediaType": "application/pdf",
+      "designSupport": "needs_manual_conversion",
+      "scope": "仅格式识别与 SHA-256；不抽取文本、不做 OCR。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["需人工转为纯文本或结构化题库后再导入。"]
+    },
+    {
+      "rowId": "exam-png",
+      "sourceType": "exam_material",
+      "mediaType": "image/png",
+      "designSupport": "needs_manual_conversion",
+      "scope": "仅格式识别与 SHA-256；不做 OCR。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["需人工转录或 OCR 后再导入。"]
+    },
+    {
+      "rowId": "exam-jpeg",
+      "sourceType": "exam_material",
+      "mediaType": "image/jpeg",
+      "designSupport": "needs_manual_conversion",
+      "scope": "仅格式识别与 SHA-256；不做 OCR。",
+      "syntheticVerified": false,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["本阶段未生成 jpeg 合成 fixture，仅保留设计位。", "需人工转录或 OCR 后再导入。"]
+    },
+    {
+      "rowId": "exam-docx",
+      "sourceType": "exam_material",
+      "mediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "designSupport": "needs_manual_conversion",
+      "scope": "仅 ZIP/OOXML 家族识别与 SHA-256；不解压、不抽取正文。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["需人工另存为纯文本后再导入。", "DOCX 没有正文抽取能力，不因 DOC 支持而自动升级。"]
+    },
+    {
+      "rowId": "exam-xlsx",
+      "sourceType": "exam_material",
+      "mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "designSupport": "needs_manual_conversion",
+      "scope": "仅 ZIP/OOXML 家族识别与 SHA-256；不解压、不读单元格。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["需人工导出为 CSV/JSON 后再导入。"]
+    },
+    {
+      "rowId": "exam-pptx",
+      "sourceType": "exam_material",
+      "mediaType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "designSupport": "needs_manual_conversion",
+      "scope": "仅 ZIP/OOXML 家族识别与 SHA-256；不解压、不读幻灯片。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["需人工整理为纯文本后再导入。"]
+    },
+    {
+      "rowId": "exam-legacy-office",
+      "sourceType": "exam_material",
+      "mediaType": "application/msword",
+      "designSupport": "supported",
+      "scope": "OLE 复合文档签名与扇区头校验、SHA-256、本机离线转换器（LibreOffice）转 UTF-8 文本、文本行偏移；不解析题目结构、不做 OCR。",
+      "syntheticVerified": true,
+      "realSourceVerified": true,
+      "realSourceEvidence": {
+        "sampleCount": 1,
+        "note": "单份真实 .doc 在本机隔离目录完成转换与文本抽取；未上传、未联网、未调用 AI，也未做题目结构解析。",
+        "evidenceFile": "input-pilot/legacy-doc-acceptance-20261126-2155/LEGACY-DOC-ACCEPTANCE.json"
+      },
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": true,
+        "localConversion": "offline_converter",
+        "textExtraction": "via_offline_converter",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": [
+        "依赖本机已安装的 LibreOffice；缺失时返回 needs_user_action / converter_unavailable，不会伪造成功。",
+        "只处理文字内容；图片、公式、文本框排版不保证还原。",
+        "转换成功不等于题目结构、题型或答案识别成功；本阶段未实现题目结构解析。"
+      ]
+    },
+    {
+      "rowId": "exam-7z",
+      "sourceType": "exam_material",
+      "mediaType": "application/x-7z-compressed",
+      "designSupport": "unsupported",
+      "scope": "仅识别压缩包签名并阻断。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": true,
+        "rawByteHash": false,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["需人工解包并提供受支持文件。"]
+    },
+    {
+      "rowId": "fallback-unknown",
+      "sourceType": "*",
+      "mediaType": "*",
+      "designSupport": "unsupported",
+      "scope": "未匹配到明确能力行的来源/格式一律阻断。",
+      "syntheticVerified": true,
+      "realSourceVerified": false,
+      "stages": {
+        "typeRecognition": false,
+        "rawByteHash": false,
+        "localConversion": "none",
+        "textExtraction": "none",
+        "questionStructureParsing": "none",
+        "ocr": "none"
+      },
+      "limitations": ["未知扩展名不做猜测。"]
+    }
+  ]
+}

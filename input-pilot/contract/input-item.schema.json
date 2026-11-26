@@ -1,0 +1,240 @@
+{
+  "schemaId": "e-input-item-1.0",
+  "version": "1.0",
+  "dialect": "JSON Schema draft-07 子集：type/required/properties/items/const/enum/minLength/maxLength/pattern/minItems/maxItems/minimum/maximum/additionalProperties；非完整实现。null 值仅在 type 含 null 时跳过 const/enum/pattern 检查。",
+  "title": "学习工作台输入项（E 阶段本地契约）",
+  "type": "object",
+  "required": [
+    "itemId", "sourceType", "sourceLocator", "sourceLocatorRedaction", "permissionStatus",
+    "privacyLevel", "synthetic", "mediaType", "fileName", "fileNameRedacted", "version",
+    "sha256", "bytes", "createdAt", "processingState", "retryable", "errors",
+    "derivedArtifacts", "provenance", "contentAvailability", "obtainedKinds",
+    "stateHistory", "capability", "urlClassification", "dedupe"
+  ],
+  "properties": {
+    "itemId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 80,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "description": "稳定标识。导入后不再改变；版本变化通过 version 表达。"
+    },
+    "sourceType": {
+      "enum": ["web_url", "local_audio", "local_text", "platform_text_export", "exam_material"],
+      "description": "来源类型。web_url 仅做格式/状态分类，不代表已取得媒体或转写。"
+    },
+    "sourceLocator": {
+      "type": "string",
+      "minLength": 1,
+      "description": "已脱敏定位符。URL 去掉 scheme/userinfo/query/fragment；本地文件用相对根目录路径；敏感项整体脱敏。"
+    },
+    "sourceLocatorRedaction": {
+      "enum": ["none", "query_and_fragment_removed", "credentials_removed", "path_relativized", "fully_redacted"],
+      "description": "定位符脱敏方式。fully_redacted 表示可追溯到哈希但不可回看原名/原路径。"
+    },
+    "permissionStatus": {
+      "enum": ["not_applicable", "public_metadata_only", "requires_login", "no_permission", "expired_link", "unsupported_site", "unknown", "authorized"],
+      "description": "权限状态。本阶段只根据导入声明分类，不做网络探测；authorized 预留给未来人工确认。"
+    },
+    "privacyLevel": {
+      "enum": ["public", "internal", "sensitive", "restricted"],
+      "description": "隐私级别。sensitive/restricted 触发文件名与定位符脱敏。"
+    },
+    "synthetic": {
+      "type": "boolean",
+      "description": "是否为人工合成 fixture。真实用户资料必须为 false 且本阶段默认拒绝处理。"
+    },
+    "mediaType": {
+      "enum": [
+        "unknown", "text/html", "text/plain", "application/json",
+        "audio/wav", "audio/mpeg", "audio/mp4",
+        "application/pdf", "image/png", "image/jpeg",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
+        "application/zip", "application/x-7z-compressed"
+      ],
+      "description": "按扩展名+MIME 逻辑类型判定。unknown 表示未识别或网页类型未知。"
+    },
+    "fileName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "文件名或占位名。fileNameRedacted=true 时不暴露原始文件名。"
+    },
+    "fileNameRedacted": {
+      "type": "boolean"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "同一 itemId 的单调版本号。同版本异内容拒绝，必须显式 +1。"
+    },
+    "sha256": {
+      "type": ["string", "null"],
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "原始字节 SHA-256。仅在确实读取字节后填写；URL/未获内容为 null。"
+    },
+    "bytes": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "原始文件字节数（stat）。URL 为 null。"
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 20,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$",
+      "description": "导入项创建时间（带时区）。"
+    },
+    "processingState": {
+      "enum": ["queued", "inspected", "ready", "blocked", "failed", "needs_user_action", "retry"],
+      "description": "queued→inspected→ready/blocked/failed/needs_user_action；可重试错误进入 retry，重试动作回到 queued。"
+    },
+    "retryable": {
+      "type": "boolean",
+      "description": "仅当 processingState=retry 时为 true。"
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "errorClass", "message", "at", "attempt"],
+        "properties": {
+          "code": {
+            "enum": [
+              "malformed_url", "requires_login", "no_permission", "expired_link", "unsupported_site",
+              "unsupported_format", "format_mismatch", "unsupported_encoding", "empty_file",
+              "truncated_file", "hash_mismatch", "missing_field", "invalid_enum", "path_traversal",
+              "duplicate_conflict", "file_not_found", "read_error", "size_limit_exceeded",
+              "needs_manual_conversion", "ocr_not_enabled",
+              "converter_unavailable", "conversion_failed", "conversion_timeout",
+              "converted_output_empty", "garbled_text", "output_collision",
+              "real_input_not_permitted_in_this_stage", "not_retryable", "internal_error"
+            ]
+          },
+          "errorClass": {"enum": ["permanent", "transient"]},
+          "message": {"type": "string", "minLength": 1},
+          "at": {"type": "string", "minLength": 20},
+          "attempt": {"type": "integer", "minimum": 0}
+        },
+        "additionalProperties": false
+      }
+    },
+    "derivedArtifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["artifactId", "kind", "relativePath", "sha256", "bytes", "producedBy"],
+        "properties": {
+          "artifactId": {"type": "string", "minLength": 3, "maxLength": 120, "pattern": "^[A-Za-z0-9._-]+$"},
+          "kind": {"enum": ["media_metadata", "text_line_index", "structure_summary", "converted_text", "conversion_record"]},
+          "relativePath": {"type": "string", "minLength": 1},
+          "sha256": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$"},
+          "bytes": {"type": "integer", "minimum": 0},
+          "producedBy": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["originKind", "recordedFrom", "requestFingerprint", "stagePolicy", "accessEvidence", "notes"],
+      "properties": {
+        "originKind": {"enum": ["synthetic_fixture", "declared_url", "user_import"]},
+        "recordedFrom": {"type": "string", "minLength": 1},
+        "requestFingerprint": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$"},
+        "stagePolicy": {"enum": ["synthetic_only", "user_authorized"]},
+        "accessEvidence": {
+          "type": "object",
+          "required": [
+            "statPerformed", "hashBytesRead", "textDecoded", "headerParsed",
+            "audioPlayedOrDecoded", "networkAttempted", "uploadPerformed", "ocrPerformed"
+          ],
+          "properties": {
+            "statPerformed": {"type": "boolean"},
+            "hashBytesRead": {"type": "boolean"},
+            "textDecoded": {"type": "boolean"},
+            "headerParsed": {"type": "boolean"},
+            "localConversionPerformed": {
+              "type": "boolean",
+              "description": "是否调用了本机离线转换器（如 LibreOffice）生成中间文本；旧版字段缺省视为 false。"
+            },
+            "audioPlayedOrDecoded": {"const": false},
+            "networkAttempted": {"const": false},
+            "uploadPerformed": {"const": false},
+            "ocrPerformed": {"const": false}
+          },
+          "additionalProperties": false
+        },
+        "notes": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": false
+    },
+    "contentAvailability": {
+      "enum": ["not_obtained", "url_only", "metadata_only", "text_available"],
+      "description": "当前可用的内容形态。metadata_only 表示只有元数据/哈希，不可当作文本或转写使用。"
+    },
+    "obtainedKinds": {
+      "type": "array",
+      "items": {"enum": ["metadata", "audio", "transcript", "text", "page_image", "structured_question_bank"]},
+      "description": "本地实际持有且可用于后续处理的内容种类；不代表已解码、转写或 OCR。"
+    },
+    "stateHistory": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "action", "at", "reason"],
+        "properties": {
+          "from": {"type": ["string", "null"], "enum": [null, "queued", "inspected", "ready", "blocked", "failed", "needs_user_action", "retry"]},
+          "to": {"enum": ["queued", "inspected", "ready", "blocked", "failed", "needs_user_action", "retry"]},
+          "action": {"enum": ["enqueue", "inspect", "mark_ready", "block", "fail", "request_user_action", "schedule_retry", "retry", "noop"]},
+          "at": {"type": "string", "minLength": 20},
+          "reason": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    "capability": {
+      "type": "object",
+      "required": ["designSupport", "syntheticVerified", "realSourceVerified", "scope", "limitations"],
+      "properties": {
+        "designSupport": {"enum": ["supported", "needs_manual_conversion", "unsupported"]},
+        "syntheticVerified": {"type": "boolean"},
+        "realSourceVerified": {
+          "type": "boolean",
+          "description": "是否用真实来源验证过该格式声明的处理范围；当前仅 application/msword 为 true。"
+        },
+        "scope": {"type": "string", "minLength": 1},
+        "limitations": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": false
+    },
+    "urlClassification": {
+      "type": ["object", "null"],
+      "required": ["scheme", "host", "path", "queryPresent", "fragmentPresent", "declaredState", "fetched"],
+      "properties": {
+        "scheme": {"enum": ["http", "https"]},
+        "host": {"type": "string", "minLength": 1},
+        "path": {"type": "string"},
+        "queryPresent": {"type": "boolean"},
+        "fragmentPresent": {"type": "boolean"},
+        "declaredState": {"enum": ["public_metadata_readable", "requires_login", "no_permission", "expired_link", "unsupported_site", "unknown"]},
+        "fetched": {"const": false}
+      },
+      "additionalProperties": false
+    },
+    "dedupe": {
+      "type": ["object", "null"],
+      "required": ["action", "existingItemIds", "previousSha256", "relation"],
+      "properties": {
+        "action": {"enum": ["noop", "linked", "new_version", "conflict"]},
+        "existingItemIds": {"type": "array", "items": {"type": "string", "minLength": 3}},
+        "previousSha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+        "relation": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

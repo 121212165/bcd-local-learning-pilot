@@ -1,0 +1,491 @@
+{
+  "schemaVersion": "1.0",
+  "phase": "D",
+  "synthetic": true,
+  "asOf": "2026-11-26T17:54:22+08:00",
+  "notice": "本文件全部来自合成事件；只演示事件→题目→知识点→来源→建议的链结构与结构校验，不代表真实学习效果、模型能力或医学正确性。",
+  "contentBindings": {
+    "phaseAMap": {
+      "path": "source-mapping-phase-a/source-map.json",
+      "schemaVersion": "1.0",
+      "sha256": "5905a5857bc9b4cd6754d6294d76cf6c5699ea651ed2b980053e85bd0917d1b0",
+      "usage": "只引用映射 ID、knowledgeId 与定位状态，不复制逐字稿原文。"
+    },
+    "cDraft": {
+      "path": "bcd-local-pilot/C-content-draft.json",
+      "draftId": "c-draft-001",
+      "templateVersion": "c-sample-template-v1",
+      "sha256": "3e3562cabc95693e71d0a998691b26c4a28bf2a066116bd3ae60cdf7ace1ae2d",
+      "usage": "仅作为复习内容的结构模板引用；该模板未通过医学审校。"
+    }
+  },
+  "dedupe": {
+    "policy": "按 eventId 去重并保留首次出现；所有字段（含 note 及扩展字段）均参与规范 JSON 负载比较；完全一致才丢弃，冲突则拒绝整次派生且不输出反馈。时间按带时区时间戳升序，同时间保留首次输入顺序。",
+    "receivedEvents": 7,
+    "uniqueEvents": 6,
+    "duplicateEventIds": [
+      "evt-001"
+    ],
+    "droppedEntries": 1
+  },
+  "questionAggregates": [
+    {
+      "questionId": "dq-001",
+      "linkedMappingId": "c01-k01",
+      "knowledgeId": "pharm-chuanchu:c01:k01",
+      "mappingLocatorStatus": "verified_on_bound_hash",
+      "attempts": 4,
+      "incorrect": 2,
+      "correct": 2,
+      "consecutiveCorrect": 2,
+      "mastered": true,
+      "feedbackStatus": "no_action_required"
+    },
+    {
+      "questionId": "dq-002",
+      "linkedMappingId": "c01-k03",
+      "knowledgeId": "pharm-chuanchu:c01:k03",
+      "mappingLocatorStatus": "unverified_locator",
+      "attempts": 1,
+      "incorrect": 1,
+      "correct": 0,
+      "consecutiveCorrect": 0,
+      "mastered": false,
+      "feedbackStatus": "blocked_unverified_source"
+    },
+    {
+      "questionId": "dq-003",
+      "linkedMappingId": null,
+      "knowledgeId": null,
+      "mappingLocatorStatus": null,
+      "attempts": 1,
+      "incorrect": 1,
+      "correct": 0,
+      "consecutiveCorrect": 0,
+      "mastered": false,
+      "feedbackStatus": "blocked_missing_mapping"
+    }
+  ],
+  "knowledgeAggregates": [
+    {
+      "knowledgeId": "pharm-chuanchu:c01:k01",
+      "mappingId": "c01-k01",
+      "mappingLocatorStatus": "verified_on_bound_hash",
+      "questionIds": [
+        "dq-001"
+      ],
+      "attempts": 4,
+      "incorrect": 2,
+      "mastered": true
+    },
+    {
+      "knowledgeId": "pharm-chuanchu:c01:k03",
+      "mappingId": "c01-k03",
+      "mappingLocatorStatus": "unverified_locator",
+      "questionIds": [
+        "dq-002"
+      ],
+      "attempts": 1,
+      "incorrect": 1,
+      "mastered": false
+    }
+  ],
+  "feedback": [
+    {
+      "eventId": "evt-001",
+      "questionId": "dq-001",
+      "knowledgeId": "pharm-chuanchu:c01:k01",
+      "result": "incorrect",
+      "occurredAt": "2026-11-26T17:54:32+08:00",
+      "masteryAfterEvent": false,
+      "feedbackStatus": "actionable",
+      "trace": {
+        "event": "evt-001",
+        "question": "dq-001",
+        "knowledge": "pharm-chuanchu:c01:k01",
+        "mapping": "c01-k01",
+        "source": "source-mapping-phase-a/source-map.json#items[c01-k01]"
+      },
+      "errorCause": {
+        "code": "synthetic_concept_confusion",
+        "label": "合成错因占位：概念混淆（非医学诊断）",
+        "basis": "来自合成事件的 errorCode 字段，未由模型推断",
+        "synthetic": true
+      },
+      "reviewContent": [
+        {
+          "itemId": "rv-evt-001-1",
+          "text": "回到阶段 A 映射条目 c01-k01 的已核验逐字稿窗口（500–566）回读原文后再复习。",
+          "support": "pointer_only",
+          "sourceRef": {
+            "artifact": "source-mapping-phase-a/source-map.json",
+            "pointer": "items[c01-k01].transcript",
+            "sha256": "5905a5857bc9b4cd6754d6294d76cf6c5699ea651ed2b980053e85bd0917d1b0",
+            "support": "pointer_only"
+          }
+        },
+        {
+          "itemId": "rv-evt-001-2",
+          "text": "按 C 阶段模板 c-sample-template-v1 的 explanation/commonMistake 结构重组复习；该模板未经医学审校，不得直接发布。",
+          "support": "pointer_only",
+          "sourceRef": {
+            "artifact": "bcd-local-pilot/C-content-draft.json",
+            "pointer": "templateVersion",
+            "sha256": "3e3562cabc95693e71d0a998691b26c4a28bf2a066116bd3ae60cdf7ace1ae2d",
+            "support": "pointer_only"
+          }
+        }
+      ],
+      "suggestion": "先回读已核验原文，再按模板整理错因；复习后按 2 连对复测。仅为结构建议，不含医学结论。",
+      "retestConditions": {
+        "status": "ready",
+        "minNewAttempts": 2,
+        "requireConsecutiveCorrect": 2,
+        "note": "完成复习后重新作答；连续答对 2 次视为掌握，错答则回到可执行复习。"
+      },
+      "gaps": []
+    },
+    {
+      "eventId": "evt-002",
+      "questionId": "dq-001",
+      "knowledgeId": "pharm-chuanchu:c01:k01",
+      "result": "incorrect",
+      "occurredAt": "2026-11-26T17:55:02+08:00",
+      "masteryAfterEvent": false,
+      "feedbackStatus": "actionable",
+      "trace": {
+        "event": "evt-002",
+        "question": "dq-001",
+        "knowledge": "pharm-chuanchu:c01:k01",
+        "mapping": "c01-k01",
+        "source": "source-mapping-phase-a/source-map.json#items[c01-k01]"
+      },
+      "errorCause": {
+        "code": "synthetic_concept_confusion",
+        "label": "合成错因占位：概念混淆（非医学诊断）",
+        "basis": "来自合成事件的 errorCode 字段，未由模型推断",
+        "synthetic": true
+      },
+      "reviewContent": [
+        {
+          "itemId": "rv-evt-002-1",
+          "text": "回到阶段 A 映射条目 c01-k01 的已核验逐字稿窗口（500–566）回读原文后再复习。",
+          "support": "pointer_only",
+          "sourceRef": {
+            "artifact": "source-mapping-phase-a/source-map.json",
+            "pointer": "items[c01-k01].transcript",
+            "sha256": "5905a5857bc9b4cd6754d6294d76cf6c5699ea651ed2b980053e85bd0917d1b0",
+            "support": "pointer_only"
+          }
+        },
+        {
+          "itemId": "rv-evt-002-2",
+          "text": "按 C 阶段模板 c-sample-template-v1 的 explanation/commonMistake 结构重组复习；该模板未经医学审校，不得直接发布。",
+          "support": "pointer_only",
+          "sourceRef": {
+            "artifact": "bcd-local-pilot/C-content-draft.json",
+            "pointer": "templateVersion",
+            "sha256": "3e3562cabc95693e71d0a998691b26c4a28bf2a066116bd3ae60cdf7ace1ae2d",
+            "support": "pointer_only"
+          }
+        }
+      ],
+      "suggestion": "先回读已核验原文，再按模板整理错因；复习后按 2 连对复测。仅为结构建议，不含医学结论。",
+      "retestConditions": {
+        "status": "ready",
+        "minNewAttempts": 2,
+        "requireConsecutiveCorrect": 2,
+        "note": "完成复习后重新作答；连续答对 2 次视为掌握，错答则回到可执行复习。"
+      },
+      "gaps": []
+    },
+    {
+      "eventId": "evt-003",
+      "questionId": "dq-001",
+      "knowledgeId": "pharm-chuanchu:c01:k01",
+      "result": "correct",
+      "occurredAt": "2026-11-26T17:55:32+08:00",
+      "masteryAfterEvent": false,
+      "feedbackStatus": "in_progress",
+      "trace": {
+        "event": "evt-003",
+        "question": "dq-001",
+        "knowledge": "pharm-chuanchu:c01:k01",
+        "mapping": "c01-k01",
+        "source": "source-mapping-phase-a/source-map.json#items[c01-k01]"
+      },
+      "errorCause": null,
+      "reviewContent": [],
+      "suggestion": "本事件后尚未掌握；继续练习，错答会重置连续计数。",
+      "retestConditions": {
+        "status": "in_progress",
+        "minNewAttempts": 1,
+        "requireConsecutiveCorrect": 2,
+        "note": "本事件后尚未掌握；继续练习，错答会重置连续计数。"
+      },
+      "gaps": []
+    },
+    {
+      "eventId": "evt-004",
+      "questionId": "dq-001",
+      "knowledgeId": "pharm-chuanchu:c01:k01",
+      "result": "correct",
+      "occurredAt": "2026-11-26T17:56:02+08:00",
+      "masteryAfterEvent": true,
+      "feedbackStatus": "no_action_required",
+      "trace": {
+        "event": "evt-004",
+        "question": "dq-001",
+        "knowledge": "pharm-chuanchu:c01:k01",
+        "mapping": "c01-k01",
+        "source": "source-mapping-phase-a/source-map.json#items[c01-k01]"
+      },
+      "errorCause": null,
+      "reviewContent": [],
+      "suggestion": "本事件后已连续答对至少 2 次，当前达到掌握标准；继续保持。",
+      "retestConditions": {
+        "status": "mastered",
+        "minNewAttempts": 0,
+        "requireConsecutiveCorrect": 2,
+        "note": "本事件后已连续答对至少 2 次。"
+      },
+      "gaps": []
+    },
+    {
+      "eventId": "evt-005",
+      "questionId": "dq-002",
+      "knowledgeId": "pharm-chuanchu:c01:k03",
+      "result": "incorrect",
+      "occurredAt": "2026-11-26T17:56:32+08:00",
+      "masteryAfterEvent": false,
+      "feedbackStatus": "blocked_unverified_source",
+      "trace": {
+        "event": "evt-005",
+        "question": "dq-002",
+        "knowledge": "pharm-chuanchu:c01:k03",
+        "mapping": "c01-k03",
+        "source": "source-mapping-phase-a/source-map.json#items[c01-k03]"
+      },
+      "errorCause": {
+        "code": "synthetic_mixed_up_source",
+        "label": "合成错因占位：来源混淆（非医学诊断）",
+        "basis": "来自合成事件的 errorCode 字段，未由模型推断",
+        "synthetic": true
+      },
+      "reviewContent": [],
+      "suggestion": null,
+      "retestConditions": {
+        "status": "blocked_pending_source_verification",
+        "minNewAttempts": null,
+        "requireConsecutiveCorrect": null,
+        "note": "阶段 A 定位未核验，核验通过后才生成复测条件。"
+      },
+      "gaps": [
+        {
+          "code": "phase_a_locator_unverified",
+          "text": "阶段 A 将该条标记为 unverified_locator：偏移窗口未通过精确复核，需人工重新定位后才可复习。"
+        }
+      ]
+    },
+    {
+      "eventId": "evt-006",
+      "questionId": "dq-003",
+      "knowledgeId": null,
+      "result": "incorrect",
+      "occurredAt": "2026-11-26T17:57:02+08:00",
+      "masteryAfterEvent": false,
+      "feedbackStatus": "blocked_missing_mapping",
+      "trace": {
+        "event": "evt-006",
+        "question": "dq-003",
+        "knowledge": null,
+        "mapping": null,
+        "source": null
+      },
+      "errorCause": {
+        "code": "synthetic_unknown_knowledge",
+        "label": "合成错因占位：知识点未建立映射（非医学诊断）",
+        "basis": "来自合成事件的 errorCode 字段，未由模型推断",
+        "synthetic": true
+      },
+      "reviewContent": [],
+      "suggestion": null,
+      "retestConditions": {
+        "status": "blocked_pending_mapping",
+        "minNewAttempts": null,
+        "requireConsecutiveCorrect": null,
+        "note": "补齐知识点映射与来源后才生成复测条件。"
+      },
+      "gaps": [
+        {
+          "code": "no_phase_a_mapping",
+          "text": "该合成题未关联阶段 A 知识点，无法建立题目→知识点链路。"
+        },
+        {
+          "code": "no_source_material",
+          "text": "无关联来源，未生成任何复习建议或事实性内容。"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "receivedEvents": 7,
+    "uniqueEvents": 6,
+    "feedbackEntries": 6,
+    "actionable": 2,
+    "noActionRequired": 1,
+    "blocked": 2,
+    "masteredQuestions": 1,
+    "unmappedQuestions": 1,
+    "allSynthetic": true,
+    "allTraceable": true
+  },
+  "qa": {
+    "inputs": [
+      {
+        "path": "D-synthetic-events.json",
+        "sha256": "d4d0492c755e28dfb2ca0d444b8c7d755d2ea113a666561243ca55c8a6c2de21"
+      },
+      {
+        "path": "source-mapping-phase-a/source-map.json",
+        "sha256": "5905a5857bc9b4cd6754d6294d76cf6c5699ea651ed2b980053e85bd0917d1b0"
+      },
+      {
+        "path": "bcd-local-pilot/C-content-draft.json",
+        "sha256": "3e3562cabc95693e71d0a998691b26c4a28bf2a066116bd3ae60cdf7ace1ae2d"
+      },
+      {
+        "path": "bcd-local-pilot/scripts/d_feedback_loop.py",
+        "sha256": "297f7343a0dcc04336d679e4f7c28d1df678b93280bb4b301c2659fe72c3b733"
+      }
+    ],
+    "positiveChecks": [
+      {
+        "checkId": "D-P1",
+        "rule": "全部题目与事件均声明 synthetic，文档级声明完整",
+        "expected": "pass",
+        "actual": "pass",
+        "passed": true,
+        "detail": []
+      },
+      {
+        "checkId": "D-P2",
+        "rule": "事件→题目→阶段 A knowledgeId 引用一致，未映射题显式标记",
+        "expected": "pass",
+        "actual": "pass",
+        "passed": true,
+        "detail": []
+      },
+      {
+        "checkId": "D-P3",
+        "rule": "重复事件去重、按题计数语义正确",
+        "expected": "pass",
+        "actual": "pass",
+        "passed": true,
+        "detail": [
+          "received=7",
+          "unique=6",
+          "dup=['evt-001']",
+          "dq-001 attempts=4"
+        ]
+      },
+      {
+        "checkId": "D-P4",
+        "rule": "掌握状态按 2 连对判定，首答对不立即掌握",
+        "expected": "pass",
+        "actual": "pass",
+        "passed": true,
+        "detail": [
+          "dq-001=True",
+          "dq-002=False",
+          "dq-003=False",
+          "prefix=[False, False, False, False, True]"
+        ]
+      },
+      {
+        "checkId": "D-P5",
+        "rule": "无来源/未核验映射只给缺口且不生成复习建议",
+        "expected": "pass",
+        "actual": "pass",
+        "passed": true,
+        "detail": [
+          "unmapped=1",
+          "unverified=1"
+        ]
+      },
+      {
+        "checkId": "D-P6",
+        "rule": "相同输入重复派生得到完全一致的结果",
+        "expected": "pass",
+        "actual": "pass",
+        "passed": true,
+        "detail": [
+          "6961ef190ebbe061",
+          "6961ef190ebbe061"
+        ]
+      }
+    ],
+    "negativeCases": [
+      {
+        "caseId": "D-N1",
+        "mutation": "同一 eventId 重复投递但内容冲突",
+        "expected": "rejected",
+        "actual": "rejected",
+        "passed": true,
+        "errors": [
+          "error_code_invalid:evt-001",
+          "conflicting_duplicate:evt-001"
+        ]
+      },
+      {
+        "caseId": "D-N2",
+        "mutation": "事件引用不存在的题目",
+        "expected": "rejected",
+        "actual": "rejected",
+        "passed": true,
+        "errors": [
+          "question_not_found:evt-005:dq-999"
+        ]
+      },
+      {
+        "caseId": "D-N3",
+        "mutation": "题目关联阶段 A 中不存在的映射",
+        "expected": "rejected",
+        "actual": "rejected",
+        "passed": true,
+        "errors": [
+          "mapping_not_found:dq-002:c99-k99"
+        ]
+      },
+      {
+        "caseId": "D-N4",
+        "mutation": "事件未声明 synthetic",
+        "expected": "rejected",
+        "actual": "rejected",
+        "passed": true,
+        "errors": [
+          "event_not_synthetic:evt-006"
+        ]
+      }
+    ],
+    "determinism": {
+      "runs": 2,
+      "payloadSha256": "6961ef190ebbe0618e34d22f48796e74c84e44df6c46e35ea5d0aaabb5bfae0a",
+      "identical": true
+    },
+    "summary": {
+      "positivePassed": 6,
+      "positiveTotal": 6,
+      "negativeAsExpected": 4,
+      "negativeTotal": 4,
+      "allPassed": true
+    }
+  },
+  "limits": [
+    "全部题目、事件与时间为人工合成；不对应任何真实学习者或真实学习记录，不构成学习效果证据。",
+    "题目为 pointer_only 占位题干，不复述医学内容；未调用任何模型，不能作为模型质量或教学能力证据。",
+    "阶段 A 的教材核验与医学审校均为 0；本闭环只验证结构可追溯，不验证医学正确性。",
+    "c01-k03 的定位仍为 unverified_locator，c01-k01 虽定位通过但医学事实未经独立复核；相关反馈只到流程层。",
+    "无来源映射（dq-003）只输出缺口，不生成复习建议。"
+  ]
+}

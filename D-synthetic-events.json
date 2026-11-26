@@ -1,0 +1,139 @@
+{
+  "schemaVersion": "1.0",
+  "phase": "D",
+  "synthetic": true,
+  "syntheticNotice": "全部题目、事件与时间为人工合成，仅演示反馈闭环结构；不对应真实学习者、真实学习记录或真实考题内容。",
+  "frozenAt": "2026-11-26T17:54:22+08:00",
+  "contentBindings": {
+    "phaseAMap": {
+      "path": "source-mapping-phase-a/source-map.json",
+      "schemaVersion": "1.0",
+      "sha256": "5905a5857bc9b4cd6754d6294d76cf6c5699ea651ed2b980053e85bd0917d1b0",
+      "usage": "只引用映射 ID、knowledgeId 与定位状态，不复制逐字稿原文。"
+    },
+    "cDraft": {
+      "path": "bcd-local-pilot/C-content-draft.json",
+      "draftId": "c-draft-001",
+      "templateVersion": "c-sample-template-v1",
+      "sha256": "3e3562cabc95693e71d0a998691b26c4a28bf2a066116bd3ae60cdf7ace1ae2d",
+      "usage": "仅作为复习内容的结构模板引用；该模板未通过医学审校。"
+    }
+  },
+  "questions": [
+    {
+      "questionId": "dq-001",
+      "synthetic": true,
+      "contentMode": "pointer_only",
+      "stemPlaceholder": "【合成占位题干】仅用于反馈链路演示，不构成真实考题内容。",
+      "deliveryStatus": "placeholder_not_for_delivery",
+      "linkedMappingId": "c01-k01",
+      "knowledgeId": "pharm-chuanchu:c01:k01",
+      "mappingLocatorStatus": "verified_on_bound_hash",
+      "contentVersion": "c-sample-template-v1",
+      "sourceRefs": [
+        {
+          "artifact": "source-mapping-phase-a/source-map.json",
+          "pointer": "items[c01-k01]",
+          "sha256": "5905a5857bc9b4cd6754d6294d76cf6c5699ea651ed2b980053e85bd0917d1b0",
+          "support": "pointer_only"
+        }
+      ]
+    },
+    {
+      "questionId": "dq-002",
+      "synthetic": true,
+      "contentMode": "pointer_only",
+      "stemPlaceholder": "【合成占位题干】仅用于反馈链路演示，不构成真实考题内容。",
+      "deliveryStatus": "placeholder_not_for_delivery",
+      "linkedMappingId": "c01-k03",
+      "knowledgeId": "pharm-chuanchu:c01:k03",
+      "mappingLocatorStatus": "unverified_locator",
+      "contentVersion": "c-sample-template-v1",
+      "sourceRefs": [
+        {
+          "artifact": "source-mapping-phase-a/source-map.json",
+          "pointer": "items[c01-k03]",
+          "sha256": "5905a5857bc9b4cd6754d6294d76cf6c5699ea651ed2b980053e85bd0917d1b0",
+          "support": "pointer_only"
+        }
+      ]
+    },
+    {
+      "questionId": "dq-003",
+      "synthetic": true,
+      "contentMode": "pointer_only",
+      "stemPlaceholder": "【合成占位题干】仅用于反馈链路演示，不构成真实考题内容。",
+      "deliveryStatus": "placeholder_not_for_delivery",
+      "linkedMappingId": null,
+      "knowledgeId": null,
+      "unmappedReason": "合成题刻意不关联阶段 A 知识点，用于验证无来源映射分支。",
+      "contentVersion": "c-sample-template-v1",
+      "sourceRefs": []
+    }
+  ],
+  "events": [
+    {
+      "eventId": "evt-001",
+      "synthetic": true,
+      "sessionId": "synth-session-01",
+      "questionId": "dq-001",
+      "result": "incorrect",
+      "errorCode": "synthetic_concept_confusion",
+      "occurredAt": "2026-11-26T17:54:32+08:00"
+    },
+    {
+      "eventId": "evt-002",
+      "synthetic": true,
+      "sessionId": "synth-session-01",
+      "questionId": "dq-001",
+      "result": "incorrect",
+      "errorCode": "synthetic_concept_confusion",
+      "occurredAt": "2026-11-26T17:55:02+08:00"
+    },
+    {
+      "eventId": "evt-001",
+      "synthetic": true,
+      "sessionId": "synth-session-01",
+      "questionId": "dq-001",
+      "result": "incorrect",
+      "errorCode": "synthetic_concept_confusion",
+      "occurredAt": "2026-11-26T17:54:32+08:00"
+    },
+    {
+      "eventId": "evt-003",
+      "synthetic": true,
+      "sessionId": "synth-session-01",
+      "questionId": "dq-001",
+      "result": "correct",
+      "errorCode": null,
+      "occurredAt": "2026-11-26T17:55:32+08:00"
+    },
+    {
+      "eventId": "evt-004",
+      "synthetic": true,
+      "sessionId": "synth-session-01",
+      "questionId": "dq-001",
+      "result": "correct",
+      "errorCode": null,
+      "occurredAt": "2026-11-26T17:56:02+08:00"
+    },
+    {
+      "eventId": "evt-005",
+      "synthetic": true,
+      "sessionId": "synth-session-02",
+      "questionId": "dq-002",
+      "result": "incorrect",
+      "errorCode": "synthetic_mixed_up_source",
+      "occurredAt": "2026-11-26T17:56:32+08:00"
+    },
+    {
+      "eventId": "evt-006",
+      "synthetic": true,
+      "sessionId": "synth-session-02",
+      "questionId": "dq-003",
+      "result": "incorrect",
+      "errorCode": "synthetic_unknown_knowledge",
+      "occurredAt": "2026-11-26T17:57:02+08:00"
+    }
+  ]
+}

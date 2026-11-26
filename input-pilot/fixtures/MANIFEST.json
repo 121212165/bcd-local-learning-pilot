@@ -1,0 +1,133 @@
+{
+  "schemaVersion": "1.0",
+  "synthetic": true,
+  "notice": "全部为人工合成 fixture，不含真实录音、逐字稿、试题或个人信息。",
+  "files": {
+    "synthetic-tone.wav": {
+      "bytes": 8044,
+      "sha256": "cc6b659211639f2ebad187bddf44141407b490f75ada78998e4af7a5336980c6",
+      "synthetic": true,
+      "mediaType": "audio/wav",
+      "family": "wav"
+    },
+    "synthetic-audio.mp3": {
+      "bytes": 74,
+      "sha256": "38ecf04b74cc7f171a809f36e21c3ae7821aa69f12192056f2fc3a0d10c6fb15",
+      "synthetic": true,
+      "mediaType": "audio/mpeg",
+      "family": "mp3"
+    },
+    "synthetic-notes-utf8.txt": {
+      "bytes": 80,
+      "sha256": "9b38772ef9acbbbbce224b3218f279c9ae738f363f06ea2e6563c7719fb748de",
+      "synthetic": true,
+      "mediaType": "text/plain",
+      "family": "text"
+    },
+    "synthetic-notes-copy.txt": {
+      "bytes": 80,
+      "sha256": "9b38772ef9acbbbbce224b3218f279c9ae738f363f06ea2e6563c7719fb748de",
+      "synthetic": true,
+      "mediaType": "text/plain",
+      "family": "text"
+    },
+    "synthetic-notes-gbk.txt": {
+      "bytes": 55,
+      "sha256": "302295c405e520e49ae579556df209f859dc13321d5252db35d5b05e15df6b75",
+      "synthetic": true,
+      "mediaType": "text/plain",
+      "family": "text"
+    },
+    "synthetic-notes-v1.txt": {
+      "bytes": 32,
+      "sha256": "d9b13ade1638c5499167da1c7505cb803c8d887742b457a96ea8055f96b770ed",
+      "synthetic": true,
+      "mediaType": "text/plain",
+      "family": "text"
+    },
+    "synthetic-notes-v2.txt": {
+      "bytes": 32,
+      "sha256": "aee133beec1456903ec12ea049d3c29bc3ec629b23bddce18ed160053d4f608d",
+      "synthetic": true,
+      "mediaType": "text/plain",
+      "family": "text"
+    },
+    "synthetic-platform-export.txt": {
+      "bytes": 66,
+      "sha256": "939340081ac65d230632518f59f17a5fcf360b58695210d694b39532f02aae23",
+      "synthetic": true,
+      "mediaType": "text/plain",
+      "family": "text"
+    },
+    "synthetic-exam.txt": {
+      "bytes": 70,
+      "sha256": "2b6d51da774114bc62b76b850d5cec890cc66d82c77254e3c94d34b2d50635fa",
+      "synthetic": true,
+      "mediaType": "text/plain",
+      "family": "text"
+    },
+    "synthetic-question-bank.json": {
+      "bytes": 239,
+      "sha256": "9f4bc74c850fdd18ef6b1a8a0b8edd9726fac78078e9f782bafe840eb4d697de",
+      "synthetic": true,
+      "mediaType": "application/json",
+      "family": "json"
+    },
+    "synthetic-exam.pdf": {
+      "bytes": 61,
+      "sha256": "ec9e2b3d98bf4707ead754a6fc776b3962647348ea9fb0e24927dce6ed70f4ff",
+      "synthetic": true,
+      "mediaType": "application/pdf",
+      "family": "pdf"
+    },
+    "synthetic-exam.png": {
+      "bytes": 24,
+      "sha256": "f731c2528f4184b386555de339aeb78f1f0908532be04e6bfe1ec790f5f50da9",
+      "synthetic": true,
+      "mediaType": "image/png",
+      "family": "png"
+    },
+    "synthetic-exam.docx": {
+      "bytes": 295,
+      "sha256": "f893e5c4af009263e8de753a9212424581ce95df1651d837a9a8a5c1d3da1fef",
+      "synthetic": true,
+      "mediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "family": "ooxml"
+    },
+    "synthetic-exam.xlsx": {
+      "bytes": 295,
+      "sha256": "e2370d7b8573f1a8f5b796b4e5b48564ac0d6edc475529a547df7d02258ad8bd",
+      "synthetic": true,
+      "mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "family": "ooxml"
+    },
+    "synthetic-exam.pptx": {
+      "bytes": 295,
+      "sha256": "c78f51052a0371dc5c82f3ffb72b27acf4e8ab0c9af12fcdb96fc4baf5f87574",
+      "synthetic": true,
+      "mediaType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "family": "ooxml"
+    },
+    "synthetic-legacy.doc": {
+      "bytes": 9216,
+      "sha256": "76816c59e7a0ea44ecc1fa7664193af95813508b772454fa21b136ee6b7a3b6d",
+      "synthetic": true,
+      "mediaType": "application/msword",
+      "family": "ole"
+    },
+    "synthetic-archive.7z": {
+      "bytes": 38,
+      "sha256": "620afb1e8edac72a16b16200d070b0a51f246d9d8eb42f1db547a3a4e2ae0aad",
+      "synthetic": true,
+      "mediaType": "application/x-7z-compressed",
+      "family": "7z"
+    },
+    "synthetic-mismatch.wav": {
+      "bytes": 49,
+      "sha256": "a19a5597fbcb65ec01b574274f6962a1811bcc8426c2623e90b6af5cae5f133b",
+      "synthetic": true,
+      "mediaType": "audio/wav",
+      "family": "wav"
+    }
+  }
+}

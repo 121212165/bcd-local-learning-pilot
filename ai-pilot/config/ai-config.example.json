@@ -1,0 +1,9 @@
+{
+  "_note": "复制到本机某个仅自己可读的位置，用 LWB_AI_CONFIG 指向它。不要把密钥写进本文件或任何 JSON。",
+  "provider": "openai_compatible",
+  "model": "REPLACE_WITH_MODEL_ID",
+  "baseUrl": "https://REPLACE_WITH_ENDPOINT/v1",
+  "apiKeyEnv": "LWB_AI_API_KEY",
+  "timeoutSeconds": 30,
+  "maxRetries": 2
+}

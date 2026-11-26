@@ -1,0 +1,177 @@
+{
+  "schemaVersion": "1.0",
+  "phase": "B",
+  "generatedAt": "2026-11-26T12:55:00+08:00",
+  "title": "录音与逐字稿链路只读盘点（单讲切片）",
+  "scope": {
+    "slice": {
+      "topicId": "pharm-chuanchu",
+      "chapterId": "c01",
+      "noteId": "1921579575948776232"
+    },
+    "readOnly": true,
+    "audioOpenedOrDecoded": false,
+    "networkCalls": 0,
+    "existingScriptsExecuted": false,
+    "note": "仅依据本地源码、清单与阶段 A 映射做静态盘点；未重跑下载、转写或生成。"
+  },
+  "verificationLegend": {
+    "implemented": "源码中存在的实现路径，本次只读审阅",
+    "historical": "既有执行产生的本地产物或项目记录，本次未重跑",
+    "verified_now": "本次在绑定文本上完成的可重复校验"
+  },
+  "nodes": [
+    {
+      "id": "B1",
+      "name": "平台来源与授权",
+      "summary": "由人工登录得到网页会话，脚本用该会话读取课堂录音笔记列表；本次未访问平台、未读取凭据。",
+      "category": ["implemented", "historical"],
+      "evidence": [
+        {"path": "dedao-review/scripts/login.py", "lines": "1-17", "what": "接口契约：列表、详情、逐字稿接口；会话凭据来自网页存储，约 30 分钟有效"},
+        {"path": "dedao-review/scripts/login.py", "lines": "47-79", "what": "凭据落盘与鉴权请求头构造"},
+        {"path": "dedao-review/scripts/fetch.py", "lines": "3-7", "what": "脚本声明只读，不改动平台笔记"},
+        {"path": "dedao-review/scripts/fetch.py", "lines": "32-76", "what": "响应解壳与 401/403 鉴权失败处理"}
+      ],
+      "observed": {
+        "credentialsDirectoryExists": true,
+        "credentialsRead": false,
+        "currentAuthorizationState": "not_verified"
+      },
+      "privacy": "不读取、不打印令牌或会话内容；历史鉴权状态不代表当前授权状态。"
+    },
+    {
+      "id": "B2",
+      "name": "音频获取（历史脚本能力）",
+      "summary": "历史脚本按课堂录音类型筛出附件，流式下载到本地并按讲次记录清单；本次未下载、未打开音频。",
+      "category": ["implemented", "historical"],
+      "evidence": [
+        {"path": "dedao-review/scripts/fetch_audio.py", "lines": "73-97", "what": "流式下载、.part 临时文件、重试，边写边算 SHA-256"},
+        {"path": "dedao-review/scripts/fetch_audio.py", "lines": "114-117", "what": "仅保留 note_type=class_audio 的条目"},
+        {"path": "dedao-review/scripts/fetch_audio.py", "lines": "147-166", "what": "签名地址取回、按日期/标题命名、清单记录字节与哈希"},
+        {"path": "dedao-review/scripts/fetch_audio.py", "lines": "123-129, 197", "what": "清单按 note_id 合并后整体写回"}
+      ],
+      "observed": {
+        "mp3Files": 105,
+        "mp3Bytes": 821340732,
+        "manifestEntries": 105,
+        "sha256NullEntries": 105,
+        "audioBytesReadForHash": false
+      },
+      "gap": "下载分支会计算哈希，但已存在文件走跳过分支时直接沿用清单值；清单现有 105 条哈希全为空，因此没有可对账的音频哈希基线。本次未重算，避免读取音频字节。"
+    },
+    {
+      "id": "B3",
+      "name": "平台原始转写获取",
+      "summary": "通过平台逐字稿接口取回句列表，拼接为纯文本落盘；属于平台 ASR，不是本地语音识别。",
+      "category": ["implemented"],
+      "evidence": [
+        {"path": "dedao-review/scripts/fetch_audio.py", "lines": "168-192", "what": "请求平台逐字稿接口，拼接句文本，记录 task_status、句数与字数"},
+        {"path": "dedao-review/scripts/course_text.py", "lines": "78-90", "what": "按学科逐讲拉取平台逐字稿并写纯文本"},
+        {"path": "dedao-review/scripts/login.py", "lines": "9", "what": "接口契约注明句列表带毫秒时间戳"}
+      ],
+      "asr": {
+        "type": "platform_asr",
+        "localASRFound": false,
+        "localAsrScan": "在 dedao-review/scripts、topic-kit、qwen4-eval 三个目录检索 whisper/vosk/speech_recognition/sherpa/funasr/paraformer/ffmpeg/ffprobe，无命中；范围仅限这些目录。"
+      },
+      "gap": "落盘时只保留拼接文本与句数，源句级毫秒时间戳未保存；因此后续只能做字符偏移定位，不能回指音频时间。"
+    },
+    {
+      "id": "B4",
+      "name": "文本落盘",
+      "summary": "转写文本保存为每讲一个 JSON 和（按学科归类的）纯文本，供下游任务读取。",
+      "category": ["implemented", "historical"],
+      "evidence": [
+        {"path": "dedao-review/raw/transcripts/1926516842717938408.json", "lines": "1-7", "what": "快照字段：note_id/title/task_status/sentences/chars/text（样本仅结构核对）"},
+        {"path": "dedao-review/scripts/sync_course_text.py", "lines": "67-114", "what": "按学科写 *_原话.txt，并更新学科索引"},
+        {"path": "dedao-review/scripts/course_text.py", "lines": "96-104", "what": "同时写 AI 总结与逐字稿，并生成索引"}
+      ],
+      "observed": {
+        "transcriptSnapshots": 106,
+        "sliceNoteSnapshotExists": false,
+        "sliceTextExists": true
+      },
+      "gap": "纯文本为句文本直接拼接，无分隔符，句界与段落边界未落盘；JSON 快照亦不含句级结构。"
+    },
+    {
+      "id": "B5",
+      "name": "分段与知识点映射",
+      "summary": "按标题关键词归科，按讲次人工确认映射；知识点引用使用绑定文本上的 UTF-16 字符窗口。",
+      "category": ["implemented", "verified_now"],
+      "evidence": [
+        {"path": "dedao-review/scripts/sync_course_text.py", "lines": "19-43", "what": "标题关键词归科与显式排除规则"},
+        {"path": "dedao-review/scripts/sync_course_text.py", "lines": "73-95", "what": "按清单日期与逐字稿存在性筛选落盘"},
+        {"path": "Trae-CN/temp_20261125_01/source-mapping-phase-a/source-map.json", "lines": "1-26", "what": "16 条映射、逐字稿偏移与证据状态"},
+        {"path": "Trae-CN/temp_20261125_01/bcd-local-pilot/B-integrity-report.json", "lines": "offsetRecheck", "what": "本次按窗口回读：14/16 通过，c01-k03/c01-k11 保持待核"}
+      ],
+      "verified": {
+        "method": "在绑定 SHA-256 的文本上按 UTF-16 code unit 读取窗口，要求摘录完整落在窗口内",
+        "total": 16,
+        "verified": 14,
+        "unverified": ["c01-k03", "c01-k11"]
+      },
+      "gap": "归科依赖标题关键词，可能错分；偏移只锚定字符位置，不等于音频时间戳；待核项未被猜测修正。"
+    },
+    {
+      "id": "B6",
+      "name": "内容生成",
+      "summary": "历史生成器把逐字稿组织为任务，调用外部兼容接口产出讲义/易错点/题目/卡片；本次未调用任何模型。",
+      "category": ["implemented", "historical"],
+      "evidence": [
+        {"path": "Qoder/2026-10-31/bb57558e/_scratch/qwen4-eval/week_class.py", "lines": "101-134", "what": "提示词要求剔除口语与 ASR 误识，按四节输出"},
+        {"path": "Qoder/2026-10-31/bb57558e/_scratch/qwen4-eval/week_class.py", "lines": "149-176", "what": "整篇逐字稿放入任务文本"},
+        {"path": "Qoder/2026-10-31/bb57558e/_scratch/qwen4-eval/qwen4_eval.py", "lines": "136-194", "what": "外部接口调用、并发、按已出现 id 续跑"},
+        {"path": "Qoder/2026-10-31/bb57558e/topic-kit/make.py", "lines": "100-136", "what": "章节任务使用全文；生成摘要时截取前 900 字"},
+        {"path": "Qoder/2026-10-31/bb57558e/topic-kit/make.py", "lines": "147-180", "what": "案例与题目只使用章节摘要，不直接读取全文"}
+      ],
+      "privacy": "整篇逐字稿可能随请求发送到第三方模型；本次仅静态审阅，未发起调用。",
+      "gap": "案例/题目以 900 字摘要为输入，覆盖不代表整讲；续跑按输出行 id 跳过，未区分成功与失败记录。"
+    },
+    {
+      "id": "B7",
+      "name": "审校与发布",
+      "summary": "组装阶段做字段、数量、答案范围与重复题干等结构校验；未发现自动医学审校。",
+      "category": ["implemented"],
+      "evidence": [
+        {"path": "Qoder/2026-10-31/bb57558e/topic-kit/assemble.py", "lines": "148-190", "what": "卡片字段/数量校验与分组一致性检查"},
+        {"path": "Qoder/2026-10-31/bb57558e/topic-kit/assemble.py", "lines": "193-238", "what": "题目字段、选项数、答案越界、重复题干校验"},
+        {"path": "Trae-CN/temp_20261125_01/source-mapping-phase-a/validation-results.json", "lines": "1-21", "what": "阶段 A：教材核验 0、医学审校通过 0"}
+      ],
+      "gap": "结构校验不等于医学正确性；参赛版资料导入也不是审校步骤。"
+    }
+  ],
+  "edges": [
+    {"from": "B1", "to": "B2", "what": "人工授权后按课堂录音类型筛附件"},
+    {"from": "B2", "to": "B3", "what": "同一讲次的平台逐字稿按 note_id 拉取"},
+    {"from": "B3", "to": "B4", "what": "拼接文本写入逐字稿快照与学科纯文本"},
+    {"from": "B4", "to": "B5", "what": "按标题归科、按讲次映射并建立字符偏移"},
+    {"from": "B5", "to": "B6", "what": "任务构造读取逐字稿或章节摘要"},
+    {"from": "B6", "to": "B7", "what": "解析组装后做结构校验与人工修订"}
+  ],
+  "sliceTextProvenance": {
+    "path": "dedao-review/raw/course_text/药理学/1921579575948776232_原话.txt",
+    "sha256": "2b73b20e5a51d63ebf1dc73347208c29ecbc86262ac0cefa24ea76822d3aeae3",
+    "bytes": 6906,
+    "inCurrentAudioManifest": false,
+    "transcriptSnapshotExists": false,
+    "conclusion": "该文本可证明为本地既有文件且被阶段 A 绑定，但当前清单与逐字稿快照都不能把它回指到某次可核对的音频下载；不据此声称音频与文本一一对应。"
+  },
+  "gaps": [
+    {"id": "G1", "severity": "high", "text": "音频清单 105 条 SHA-256 全为空，没有可用于完整性对账的哈希基线。", "evidence": "B-integrity-report.json · manifestIntegrity"},
+    {"id": "G2", "severity": "high", "text": "平台句级时间戳未落盘，知识点只能定位到字符窗口，不能回指音频时间。", "evidence": "fetch_audio.py 168-192"},
+    {"id": "G3", "severity": "medium", "text": "切片讲次不在当前音频清单，也没有逐字稿快照，文本来源只能追到学科纯文本产物。", "evidence": "sliceTextProvenance"},
+    {"id": "G4", "severity": "high", "text": "逐字稿存在明显 ASR 误识（受体符号 f/n 混淆、酶名近音误写），不能单独作为医学事实依据。", "evidence": "阶段 A source-map 的 gaps 字段"},
+    {"id": "G5", "severity": "high", "text": "生成阶段会把整篇逐字稿放入外部模型请求，原文存在外发边界。", "evidence": "week_class.py 149-176"},
+    {"id": "G6", "severity": "medium", "text": "案例与题目基于 900 字摘要生成，不能代表整讲覆盖，也缺少逐条来源引用。", "evidence": "make.py 119-180"},
+    {"id": "G7", "severity": "medium", "text": "续跑只按输出行 id 去重，失败记录同样会被视为已完成。", "evidence": "qwen4_eval.py 145-152"},
+    {"id": "G8", "severity": "high", "text": "教材版次页码与独立医学审校均为 0，现有校验只覆盖结构。", "evidence": "validation-results.json"}
+  ],
+  "privacyBoundaries": {
+    "audio": "未打开、未解码、未重算哈希；仅 stat 计数。",
+    "transcript": "仅使用阶段 A 已截取的知识片段与本次窗口回读，不复制全文。",
+    "credentials": "未读取凭据文件内容。",
+    "network": "未发起任何网络请求。",
+    "output": "不写入令牌、签名地址、音频二进制或真实学习事件。"
+  },
+  "conclusion": "链路在本地可被描述和复核，但可追溯性目前止于字符窗口；音频哈希基线、句级时间戳、医学审校三项缺口未解决前，不应把该链路称为完整可审计或医学可信。"
+}

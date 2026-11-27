@@ -25,6 +25,7 @@ TZ = timezone(timedelta(hours=8))
 
 SLICE_NOTE_ID = "1921579575948776232"
 SLICE_TEXT = Path("dedao-review/raw/course_text/药理学") / f"{SLICE_NOTE_ID}_原话.txt"
+LOCATOR_REPORT = "B-locator-report.json"
 
 # (相对 Documents 的路径, 类型, 用途)
 BASELINE_INPUTS = [
@@ -91,10 +92,16 @@ def describe(rel: str, kind: str, purpose: str) -> dict:
     }
 
 
-def check_offsets() -> dict:
-    """按阶段 A 规则回读：摘录必须完整落在声明的 UTF-16 偏移窗口内。"""
-    text = (DOCS / SLICE_TEXT).read_text(encoding="utf-8")
-    sm = json.loads((PHASE_A / "source-map.json").read_text(encoding="utf-8"))
+def check_offsets(text_path=None, map_path=None) -> dict:
+    """按阶段 A 规则回读：摘录必须完整落在声明的 UTF-16 偏移窗口内。
+
+    不传参数时仍使用 DOCS / SLICE_TEXT 与 PHASE_A / "source-map.json"；
+    传入路径时只读传入文件，便于隔离运行、测试与审计。
+    """
+    text_path = Path(text_path) if text_path is not None else DOCS / SLICE_TEXT
+    map_path = Path(map_path) if map_path is not None else PHASE_A / "source-map.json"
+    text = text_path.read_text(encoding="utf-8")
+    sm = json.loads(map_path.read_text(encoding="utf-8"))
     total_len = u16_len(text)
     rows, verified, unverified = [], 0, 0
     for item in sm["items"]:
@@ -117,7 +124,11 @@ def check_offsets() -> dict:
             continue
         row["windowChars"] = end - start
         row["windowInTextRange"] = 0 <= start < end <= total_len
-        inside = excerpt in u16_slice(text, start, end) if row["windowInTextRange"] else False
+        try:
+            inside = excerpt in u16_slice(text, start, end) if row["windowInTextRange"] else False
+        except UnicodeDecodeError:
+            inside = False
+            row["windowInTextRange"] = False
         found_at = text.find(excerpt)
         row["excerptFoundAtCharIndex"] = found_at if found_at >= 0 else None
         if inside:
@@ -134,6 +145,13 @@ def check_offsets() -> dict:
     return {
         "method": "在绑定 SHA-256 的文本上按 UTF-16 code unit 读取 [start,end)，要求摘录完整落在窗口内；不回写或猜测新偏移。",
         "offsetEncoding": "UTF-16 code units（与阶段 A 一致，零起点，start 含、end 不含）",
+        "inputs": {
+            "textPath": str(text_path),
+            "textSha256": sha256_file(text_path),
+            "mapPath": str(map_path),
+            "mapSha256": sha256_file(map_path),
+            "textChars": total_len,
+        },
         "textChars": total_len,
         "total": len(rows),
         "verified": verified,
@@ -296,12 +314,46 @@ def synthetic_acceptance() -> int:
     return run.returncode
 
 
+def locator_report() -> int:
+    """只运行定位复核并写 B-locator-report.json；不触碰其它真实输入检查。"""
+    try:
+        result = check_offsets()
+    except Exception as exc:  # CLI 边界：读取/解析失败统一转为退出码 1
+        print(f"locator check failed: {exc}", file=sys.stderr)
+        return 1
+    report = {
+        "phase": "B-locator",
+        "generatedAt": now_iso(),
+        "mode": "只读定位复核；仅读取绑定文本与阶段 A 映射，不执行其它真实输入检查",
+        "inputs": result["inputs"],
+        "summary": {
+            "total": result["total"],
+            "verified": result["verified"],
+            "unverified": result["unverified"],
+            "unverifiedIds": result["unverifiedIds"],
+        },
+        "items": result["items"],
+    }
+    out = PILOT / LOCATOR_REPORT
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({
+        "verified": report["summary"]["verified"],
+        "total": report["summary"]["total"],
+        "unverifiedIds": report["summary"]["unverifiedIds"],
+        "output": str(out),
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--synthetic", action="store_true")
+    parser.add_argument("--locators", action="store_true", help="只运行 check_offsets() 并写 B-locator-report.json")
     args = parser.parse_args()
     if args.synthetic:
         return synthetic_acceptance()
+    if args.locators:
+        return locator_report()
     base = [
         describe(rel, kind, purpose)
         for rel, kind, purpose in BASELINE_INPUTS

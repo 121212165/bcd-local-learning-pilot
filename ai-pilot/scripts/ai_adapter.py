@@ -112,6 +112,7 @@ class Config:
     max_retries: int
     api_key: str = field(default="", repr=False)
     api_key_env: str = "LWB_AI_API_KEY"
+    protocol: str = "responses"
 
     def public(self) -> dict:
         return {"provider": self.provider, "model": self.model, "baseUrl": self.base_url,
@@ -217,6 +218,13 @@ def load_config(env: dict | None = None, require_key: bool = True) -> Config:
         raise ConfigError("config_invalid:LWB_AI_BASE_URL")
     timeout_raw = source.get("LWB_AI_TIMEOUT_SECONDS") if source is env else source.get("timeoutSeconds")
     retries_raw = source.get("LWB_AI_MAX_RETRIES") if source is env else source.get("maxRetries")
+    protocol_raw = source.get("LWB_AI_PROTOCOL") if source is env else source.get("protocol")
+    if protocol_raw is None or protocol_raw == "":
+        protocol = "responses"
+    elif isinstance(protocol_raw, str) and protocol_raw.strip() in ("responses", "chat_completions"):
+        protocol = protocol_raw.strip()
+    else:
+        raise ConfigError("config_invalid:LWB_AI_PROTOCOL")
     timeout = _int_setting(timeout_raw, DEFAULT_TIMEOUT_SECONDS, 1, 120, "LWB_AI_TIMEOUT_SECONDS")
     retries = _int_setting(retries_raw, DEFAULT_MAX_RETRIES, 0, RETRY_CAP, "LWB_AI_MAX_RETRIES")
     api_key = ""
@@ -225,7 +233,7 @@ def load_config(env: dict | None = None, require_key: bool = True) -> Config:
         if not api_key:
             raise ConfigError("config_missing:" + api_key_env)
     return Config(provider=provider, model=model, base_url=base_url, timeout_seconds=timeout,
-                  max_retries=retries, api_key=api_key, api_key_env=api_key_env)
+                  max_retries=retries, api_key=api_key, api_key_env=api_key_env, protocol=protocol)
 
 
 def _int_setting(raw, default: int, low: int, high: int, name: str) -> int:
@@ -480,9 +488,15 @@ def build_messages(payload: dict) -> list[dict]:
 
 
 def build_request(config: Config, payload: dict) -> ProviderRequest:
-    body = {"model": config.model, "messages": build_messages(payload), "temperature": 0,
-            "response_format": {"type": "json_object"}}
-    return ProviderRequest("POST", config.base_url + "/chat/completions",
+    if config.protocol == "chat_completions":
+        body = {"model": config.model, "messages": build_messages(payload),
+                "temperature": 0, "response_format": {"type": "json_object"}}
+        url = config.base_url + "/chat/completions"
+    else:
+        body = {"model": config.model, "input": build_messages(payload),
+                "text": {"format": {"type": "json_object"}}}
+        url = config.base_url + "/responses"
+    return ProviderRequest("POST", url,
                            {"Content-Type": "application/json; charset=utf-8",
                             "Authorization": "Bearer " + config.api_key},
                            json.dumps(body, ensure_ascii=False).encode("utf-8"),
@@ -500,25 +514,54 @@ def _error(code: str, metadata: dict) -> dict:
     return {"ok": False, "errorCode": code, "candidate": None, "metadata": metadata}
 
 
+def _extract_text(envelope) -> str | None:
+    """同时支持 Responses（output[].content[].text）与 Chat Completions（choices[].message.content）。"""
+    if not isinstance(envelope, dict):
+        return None
+    outputs = envelope.get("output")
+    if isinstance(outputs, list):
+        content = "".join(item["text"] for output in outputs
+                          if isinstance(output, dict) and output.get("type") == "message"
+                          for item in output.get("content", [])
+                          if isinstance(item, dict) and item.get("type") == "output_text"
+                          and isinstance(item.get("text"), str))
+        if content.strip():
+            return content
+    choices = envelope.get("choices")
+    if isinstance(choices, list) and choices:
+        message = choices[0].get("message") if isinstance(choices[0], dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, str) and content.strip():
+            return content
+    return None
+
+
+def _usage_metadata(usage):
+    if not isinstance(usage, dict):
+        return None
+    if "prompt_tokens" in usage or "completion_tokens" in usage:
+        mapping = {"input_tokens": "prompt_tokens", "output_tokens": "completion_tokens",
+                   "total_tokens": "total_tokens"}
+    else:
+        mapping = {key: key for key in ("input_tokens", "output_tokens", "total_tokens")}
+    return {key: usage[source] for key, source in mapping.items() if type(usage.get(source)) is int}
+
+
 def _parse_success(body: bytes, metadata: dict) -> dict:
     try:
         envelope = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         return _error("response_not_json", metadata)
-    try:
-        content = envelope["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError):
-        return _error("response_shape_invalid", metadata)
-    if not isinstance(content, str) or not content.strip():
+    content = _extract_text(envelope)
+    if content is None:
         return _error("response_shape_invalid", metadata)
     metadata["outputSha256"] = sha256_text(content)
     model = envelope.get("model")
     if isinstance(model, str) and model.strip():
         metadata["modelReported"] = model.strip()[:120]
-    usage = envelope.get("usage")
-    if isinstance(usage, dict):
-        metadata["usage"] = {key: usage[key] for key in ("prompt_tokens", "completion_tokens", "total_tokens")
-                             if type(usage.get(key)) is int}
+    usage = _usage_metadata(envelope.get("usage"))
+    if usage is not None:
+        metadata["usage"] = usage
     try:
         candidate = json.loads(content)
     except ValueError:

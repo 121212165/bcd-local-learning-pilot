@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import importlib.util
 import json
 import sys
 from datetime import datetime, timedelta, timezone
@@ -31,6 +32,9 @@ FEEDBACK_NAME = "D-feedback-loop.json"
 MASTERY_RULE = "同一题目连续答对 ≥2 次视为已掌握；任一次错答重置连续计数。"
 DEDUPE_POLICY = "按 eventId 去重并保留首次出现；所有字段（含 note 及扩展字段）均参与规范 JSON 负载比较；完全一致才丢弃，冲突则拒绝整次派生且不输出反馈。时间按带时区时间戳升序，同时间保留首次输入顺序。"
 VERIFIED_LOCATOR = "verified_on_bound_hash"
+_C_SPEC = importlib.util.spec_from_file_location("c_pipeline", Path(__file__).resolve().with_name("c_pipeline.py"))
+_C_PIPELINE = importlib.util.module_from_spec(_C_SPEC)
+_C_SPEC.loader.exec_module(_C_PIPELINE)
 
 
 def now_iso() -> str:
@@ -58,6 +62,22 @@ def load_phase_map() -> tuple[dict, str]:
 def load_c_draft() -> tuple[dict, str]:
     path = PILOT / "C-content-draft.json"
     return load_json(path), sha256_file(path)
+
+
+def c_review_errors(draft: dict) -> list[str]:
+    review = draft.get("review")
+    if not isinstance(review, dict):
+        return ["c_draft_review_invalid:review_object"]
+    expected_hash = _C_PIPELINE.content_sha256(draft)
+    if (draft.get("draftStatus") not in _C_PIPELINE.PUBLISH_STATUSES
+            or review.get("medicalReviewStatus") != "passed"
+            or not isinstance(review.get("contentSha256"), str)
+            or not isinstance(review.get("reviewer"), str) or not review["reviewer"].strip()
+            or not _C_PIPELINE.valid_review_date(review.get("reviewedAt"))
+            or review.get("required") is not True
+            or review.get("contentSha256") != expected_hash):
+        return ["c_draft_review_invalid:publish_review_or_content_hash"]
+    return []
 
 
 def item_index(phase_map: dict) -> dict:
@@ -92,6 +112,10 @@ def build() -> None:
         "syntheticNotice": "全部题目、事件与时间为人工合成，仅演示反馈闭环结构；不对应真实学习者、真实学习记录或真实考题内容。",
         "frozenAt": frozen,
         "contentBindings": {
+            "cDraftReview": {
+                "status": "verified" if not c_review_errors(c_draft) else "blocked",
+                "errors": c_review_errors(c_draft),
+            },
             "phaseAMap": {
                 "path": PHASE_A_REL,
                 "schemaVersion": phase_map.get("schemaVersion"),
@@ -103,7 +127,7 @@ def build() -> None:
                 "draftId": c_draft.get("draftId"),
                 "templateVersion": c_draft.get("templateVersion"),
                 "sha256": c_sha,
-                "usage": "仅作为复习内容的结构模板引用；该模板未通过医学审校。",
+                "usage": "仅引用已发布且内容哈希匹配的 C 模板；本结构校验不代替医学审校。",
             },
         },
         "questions": [
@@ -263,7 +287,7 @@ def retest_for(status: str) -> dict:
 
 
 def rejected(errors: list[str]) -> dict:
-    return {"errors": errors, "dedupe": {"policy": DEDUPE_POLICY, "receivedEvents": 0, "uniqueEvents": 0, "duplicateEventIds": [], "droppedEntries": 0}, "questionAggregates": [], "knowledgeAggregates": [], "feedback": [], "summary": {"receivedEvents": 0, "uniqueEvents": 0, "feedbackEntries": 0, "allSynthetic": False, "allTraceable": False}}
+    return {"errors": errors, "cDraftReview": None, "dedupe": {"policy": DEDUPE_POLICY, "receivedEvents": 0, "uniqueEvents": 0, "duplicateEventIds": [], "droppedEntries": 0}, "questionAggregates": [], "knowledgeAggregates": [], "feedback": [], "summary": {"receivedEvents": 0, "uniqueEvents": 0, "feedbackEntries": 0, "allSynthetic": False, "allTraceable": False}}
 
 
 def nonempty(value) -> bool:
@@ -301,7 +325,9 @@ def input_errors(doc, phase_map) -> list[str]:
             actual = json.loads(raw.decode('utf-8'))
             if not isinstance(actual, dict) or not isinstance(binding, dict):
                 raise ValueError('object required')
-            if binding.get('path') != rel or binding.get('sha256') != hashlib.sha256(raw).hexdigest():
+            if binding.get('path') != rel:
+                errors.append(f'binding_path_mismatch:{name}')
+            if binding.get('sha256') != hashlib.sha256(raw).hexdigest():
                 errors.append(f'binding_bytes_mismatch:{name}')
             for field in fields:
                 if not nonempty(actual.get(field)) or binding.get(field) != actual.get(field):
@@ -380,9 +406,17 @@ def input_errors(doc, phase_map) -> list[str]:
 
 def evaluate(doc: dict, phase_map: dict) -> dict:
     errors = input_errors(doc, phase_map)
-    if errors:
+    try:
+        c_draft, _ = load_c_draft()
+        review_errors = c_review_errors(c_draft)
+    except (OSError, ValueError, UnicodeError, TypeError):
+        c_draft = {}
+        review_errors = ["c_draft_review_invalid:unavailable"]
+    allowed_binding_errors = ('binding_bytes_mismatch:cDraft', 'binding_path_mismatch:cDraft')
+    if errors and (not review_errors or any(error not in allowed_binding_errors for error in errors)):
         return rejected(errors)
-    errors: list[str] = []
+    binding_errors = errors.copy()
+    errors = []
     doc = dict(doc, events=sorted(doc['events'], key=lambda e: timestamp(e['occurredAt'])))
     questions = doc.get("questions") or []
     events = doc.get("events") or []
@@ -519,7 +553,7 @@ def evaluate(doc: dict, phase_map: dict) -> dict:
                     },
                     {
                         "itemId": f"rv-{eid}-2",
-                        "text": f"按 C 阶段模板 {q.get('contentVersion')} 的 explanation/commonMistake 结构重组复习；该模板未经医学审校，不得直接发布。",
+                        "text": f"按 C 阶段模板 {q.get('contentVersion')} 的 explanation/commonMistake 结构重组复习；该模板已绑定有效审校内容摘要。",
                         "support": "pointer_only",
                         "sourceRef": {
                             "artifact": C_DRAFT_REL,
@@ -534,6 +568,13 @@ def evaluate(doc: dict, phase_map: dict) -> dict:
                 suggestion = "本事件后已连续答对至少 2 次，当前达到掌握标准；继续保持。"
             else:
                 suggestion = "本事件后尚未掌握；继续练习，错答会重置连续计数。"
+
+        if review_errors and kid is not None and locator_verified(q.get("mappingLocatorStatus")):
+            status = "blocked_c_draft_review"
+            review_content = []
+            material_ref = f"{PHASE_A_REL}#items[{mid}]" if mid is not None else None
+            gaps.append({"code": "c_draft_review_invalid", "text": "C 内容未满足发布、医学审校人和审校内容哈希要求，已阻断 C 模板复习内容。"})
+            suggestion = None
 
         error_cause = None
         if wrong:
@@ -578,6 +619,9 @@ def evaluate(doc: dict, phase_map: dict) -> dict:
                 errors.append(f"unverified_not_blocked:{f['eventId']}")
             if f["reviewContent"]:
                 errors.append(f"unverified_source_advice:{f['eventId']}")
+        elif f["feedbackStatus"] == "blocked_c_draft_review":
+            if f["reviewContent"] or f["suggestion"] is not None:
+                errors.append(f"invalid_c_review_advice:{f['eventId']}")
         elif f["result"] == "incorrect" and not f["reviewContent"]:
             errors.append(f"missing_review_content:{f['eventId']}")
 
@@ -616,7 +660,8 @@ def evaluate(doc: dict, phase_map: dict) -> dict:
     }
 
     return {
-        "errors": errors,
+        "errors": errors + binding_errors,
+        "cDraftReview": {"status": "blocked" if review_errors else "verified", "errors": review_errors},
         "dedupe": {
             "policy": DEDUPE_POLICY,
             "receivedEvents": len(events),

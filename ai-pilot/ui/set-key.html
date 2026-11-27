@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>填写 DeepSeek API Key（仅本机）</title>
+<!--
+  仅本机使用的工具页，不属于线上站点，禁止部署。
+  不发送任何网络请求，不写 localStorage，不写 cookie。
+-->
+<style>
+:root{--ink:#17252e;--muted:#66756e;--line:#dce5e1;--bg:#f7f4ed;--card:#fff;--brand:#176b50;--warn:#8a5a12;--warnbg:#fff8e6;--danger:#a23b36;
+font-family:system-ui,"Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;padding:32px 18px}
+.wrap{max-width:640px;margin:0 auto}
+h1{font-size:22px;margin:0 0 6px;letter-spacing:-.01em}
+p.sub{margin:0 0 20px;color:var(--muted);font-size:13px;line-height:1.7}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+label{display:block;font-size:13px;font-weight:650;margin:14px 0 6px}
+label:first-of-type{margin-top:0}
+input{width:100%;padding:11px;border:1px solid #cad7d1;border-radius:9px;font:inherit;background:#fff;color:var(--ink)}
+input:focus-visible{outline:3px solid #397ce6;outline-offset:2px}
+.hint{font-size:12px;color:var(--muted);margin:6px 0 0}
+button{margin-top:18px;width:100%;border:0;border-radius:10px;padding:12px;font:inherit;font-weight:650;background:var(--brand);color:#fff;cursor:pointer}
+button:hover{background:#10553f}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.ghost{background:#e9efec;color:#244339;margin-top:8px}
+.warn{border-left:3px solid #d3a43d;background:var(--warnbg);color:var(--warn);padding:11px 14px;border-radius:0 8px 8px 0;font-size:13px;line-height:1.7;margin:0 0 16px}
+.err{color:var(--danger);font-size:13px;margin-top:10px;min-height:18px}
+pre{margin:12px 0 0;background:#f4f7f5;border:1px solid var(--line);border-radius:9px;padding:12px;font:12px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all;display:none}
+ol{font-size:13px;line-height:1.8;color:var(--muted);padding-left:20px;margin:10px 0 0}
+footer{margin-top:18px;font-size:12px;color:var(--muted);line-height:1.7}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>填写 DeepSeek API Key</h1>
+  <p class="sub">这个页面只在本机打开，不会联网、不会保存任何内容。填完后会下载一个 <code>setup-key.cmd</code>，双击它即可把配置写进你的 Windows 用户环境变量。</p>
+
+  <div class="warn">更省事的做法：直接双击同一项目里的 <code>ai-pilot\setup-key.cmd</code>，按提示粘贴 Key 即可，不用下载、不会被 Windows 拦截。</div>
+  <div class="warn">如果仍要用本页下载的 .cmd：Windows 会把它标记为“来自 Internet”，双击可能弹“无法打开这些文件”。解决办法是右键文件 → 属性 → 勾选“解除锁定” → 确定。Key 会明文写进该文件，运行完请立刻删除。</div>
+
+  <form class="card" id="form" autocomplete="off">
+    <label for="key">DeepSeek API Key</label>
+    <input id="key" type="password" placeholder="sk-..." spellcheck="false">
+    <p class="hint">在 platform.deepseek.com 的 API keys 页面创建，通常以 sk- 开头、长度 51 位。</p>
+
+    <label for="model">模型</label>
+    <input id="model" type="text" value="deepseek-flash">
+
+    <label for="base">接口地址</label>
+    <input id="base" type="text" value="https://api.deepseek.com">
+
+    <button type="submit" id="gen">生成并下载 setup-key.cmd</button>
+    <button type="button" class="ghost" id="copy">只复制命令（手动执行）</button>
+    <div class="err" id="err" role="alert"></div>
+
+    <pre id="out"></pre>
+  </form>
+
+  <ol>
+    <li>点上面的按钮，浏览器会下载 <code>setup-key.cmd</code>。</li>
+    <li>双击运行它，窗口显示 <code>Done.</code> 表示写入成功，然后删除这个文件。</li>
+    <li>关闭所有已打开的终端窗口，重新打开一个。</li>
+    <li>验证：运行 <code>echo %LWB_AI_MODEL%</code>，应输出 <code>deepseek-flash</code>。</li>
+  </ol>
+
+  <footer>环境变量写入位置：当前 Windows 用户。写入后对其后新开的程序生效；已运行的程序需要重启才会读到。</footer>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  function collect() {
+    var key = $('key').value.trim();
+    var model = $('model').value.trim() || 'deepseek-flash';
+    var base = $('base').value.trim() || 'https://api.deepseek.com';
+    if (!key) return { error: '请先填写 API Key。' };
+    if (key.indexOf('sk-') !== 0) return { error: 'Key 看起来不对：应以 sk- 开头。' };
+    if (key.length < 20) return { error: 'Key 长度过短，请检查是否复制完整。' };
+    if (/["\r\n]/.test(key)) return { error: 'Key 里含有引号或换行，请重新复制。' };
+    if (/["\r\n]/.test(base)) return { error: '接口地址不能包含引号或换行。' };
+    return { key: key, model: model, base: base };
+  }
+
+  function buildCmd(d) {
+    return [
+      '@echo off',
+      'setx LWB_AI_PROVIDER "openai_compatible" >nul',
+      'setx LWB_AI_MODEL "' + d.model + '" >nul',
+      'setx LWB_AI_BASE_URL "' + d.base + '" >nul',
+      'setx LWB_AI_API_KEY "' + d.key + '" >nul',
+      'echo.',
+      'echo Done. Reopen your terminal for changes to take effect.',
+      'echo Delete this file now: setup-key.cmd',
+      'echo.',
+      'pause'
+    ].join('\r\n');
+  }
+
+  function download(text) {
+    var blob = new Blob(['\ufeff' + text], { type: 'application/octet-stream' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'setup-key.cmd';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  $('gen').addEventListener('click', function (e) {
+    e.preventDefault();
+    var d = collect();
+    if (d.error) { $('err').textContent = d.error; return; }
+    $('err').textContent = '';
+    download(buildCmd(d));
+    $('out').style.display = 'block';
+    $('out').textContent = buildCmd(d);
+  });
+
+  $('copy').addEventListener('click', function () {
+    var d = collect();
+    if (d.error) { $('err').textContent = d.error; return; }
+    $('err').textContent = '';
+    var cmd = buildCmd(d);
+    var ta = document.createElement('textarea');
+    ta.value = cmd;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); $('err').textContent = '已复制，粘贴到 PowerShell 里执行即可。'; }
+    catch (e2) { $('err').textContent = '复制失败，请手动选中下方文本复制。'; }
+    document.body.removeChild(ta);
+    $('out').style.display = 'block';
+    $('out').textContent = cmd;
+  });
+})();
+</script>
+</body>
+</html>

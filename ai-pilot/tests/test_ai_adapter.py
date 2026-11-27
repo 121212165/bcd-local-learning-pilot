@@ -47,9 +47,12 @@ class FakeTransport:
 
 def response(status=200, content=None, body=None, headers=None, usage=None):
     if body is None:
-        payload = {"model": "synthetic-model-v1", "choices": [{"message": {"content": json.dumps(content, ensure_ascii=False)}}]}
+        payload = {"model": "synthetic-model-v1", "output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps(content, ensure_ascii=False)}]}]}
         if usage is not None:
-            payload["usage"] = usage
+            payload["usage"] = {"input_tokens": usage.get("prompt_tokens", 0),
+                                 "output_tokens": usage.get("completion_tokens", 0),
+                                 "total_tokens": usage.get("total_tokens", 0)}
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     return ai.ProviderResponse(status=status, headers=headers or {}, body=body)
 
@@ -104,6 +107,59 @@ class Phase4AdapterTests(unittest.TestCase):
         self.assertNotIn("apiKey", preview)
         self.assertTrue(preview["confirmationToken"])
 
+    def test_responses_request_uses_openai_responses_contract(self):
+        config = self.config()
+        request = ai.build_request(config, {"synthetic": True})
+        body = json.loads(request.body.decode("utf-8"))
+        self.assertTrue(request.url.endswith("/v1/responses"))
+        self.assertEqual({"model", "input", "text"}, set(body))
+        self.assertEqual(config.model, body["model"])
+        self.assertEqual("json_object", body["text"]["format"]["type"])
+        self.assertEqual("POST", request.method)
+
+    def test_chat_completions_request_contract(self):
+        env = dict(GOOD_ENV)
+        env["LWB_AI_PROTOCOL"] = "chat_completions"
+        config = ai.load_config(env, require_key=True)
+        request = ai.build_request(config, {"synthetic": True})
+        body = json.loads(request.body.decode("utf-8"))
+        self.assertTrue(request.url.endswith("/v1/chat/completions"))
+        self.assertEqual({"model", "messages", "temperature", "response_format"}, set(body))
+        self.assertEqual(0, body["temperature"])
+        self.assertEqual({"type": "json_object"}, body["response_format"])
+        self.assertEqual("POST", request.method)
+
+    def test_chat_completions_output_is_parsed(self):
+        content = json.dumps(self.candidate, ensure_ascii=False)
+        body = json.dumps({"model": "deepseek-flash",
+                           "choices": [{"index": 0, "message": {"role": "assistant", "content": content}}],
+                           "usage": {"prompt_tokens": 4, "completion_tokens": 8, "total_tokens": 12}},
+                          ensure_ascii=False).encode("utf-8")
+        result = ai._parse_success(body, {})
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(self.candidate, result["candidate"])
+        self.assertEqual(12, result["metadata"]["usage"]["total_tokens"])
+        self.assertEqual(4, result["metadata"]["usage"]["input_tokens"])
+        self.assertEqual("deepseek-flash", result["metadata"]["modelReported"])
+
+    def test_protocol_defaults_to_responses_and_rejects_unknown_value(self):
+        self.assertEqual("responses", self.config().protocol)
+        env = dict(GOOD_ENV)
+        env["LWB_AI_PROTOCOL"] = "xml"
+        with self.assertRaises(ai.ConfigError) as ctx:
+            ai.load_config(env, require_key=True)
+        self.assertEqual("config_invalid:LWB_AI_PROTOCOL", ctx.exception.code)
+
+    def test_responses_output_text_and_usage_are_parsed(self):
+        content = json.dumps(self.candidate, ensure_ascii=False)
+        body = json.dumps({"model": "reported-model", "output": [{"type": "message", "content": [
+            {"type": "output_text", "text": content}]}], "usage": {
+                "input_tokens": 4, "output_tokens": 8, "total_tokens": 12}}, ensure_ascii=False).encode()
+        result = ai._parse_success(body, {})
+        self.assertTrue(result["ok"])
+        self.assertEqual(self.candidate, result["candidate"])
+        self.assertEqual(12, result["metadata"]["usage"]["total_tokens"])
+
     # 2. 未确认发送时不发网络请求
     def test_unconfirmed_call_sends_nothing(self):
         transport = FakeTransport([response(content=self.candidate)])
@@ -134,7 +190,9 @@ class Phase4AdapterTests(unittest.TestCase):
         self.assertEqual("ok", report["status"], report)
         request = transport.calls[0]
         body = json.loads(request.body.decode("utf-8"))
-        self.assertEqual({"model", "messages", "temperature", "response_format"}, set(body))
+        self.assertEqual({"model", "input", "text"}, set(body))
+        self.assertTrue(request.url.endswith("/v1/responses"))
+        self.assertEqual("json_object", body["text"]["format"]["type"])
         joined = all_text(body)
         self.assertNotIn("C:\\", joined)
         self.assertNotIn("createdAt", joined)
@@ -162,7 +220,7 @@ class Phase4AdapterTests(unittest.TestCase):
         self.assertEqual("rejected", ai.validate_candidate(nested_extra, self.sample)["result"])
 
     def test_malformed_provider_content_is_rejected_without_retry(self):
-        transport = FakeTransport([response(body=json.dumps({"choices": [{"message": {"content": "{not json"}}]}).encode("utf-8"))])
+        transport = FakeTransport([response(body=json.dumps({"output": [{"type": "message", "content": [{"type": "output_text", "text": "{not json"}]}]}).encode("utf-8"))])
         config = self.config()
         token = ai.build_preview(self.sample, config)["confirmationToken"]
         with tempfile.TemporaryDirectory() as tmp:

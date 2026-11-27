@@ -8,6 +8,9 @@ from pathlib import Path
 SPEC = importlib.util.spec_from_file_location('d_loop', Path(__file__).resolve().parents[1] / 'scripts/d_feedback_loop.py')
 d = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(d)
+C_SPEC = importlib.util.spec_from_file_location('c_pipeline', Path(__file__).resolve().parents[1] / 'scripts/c_pipeline.py')
+c = importlib.util.module_from_spec(C_SPEC)
+C_SPEC.loader.exec_module(c)
 
 
 class FeedbackTests(unittest.TestCase):
@@ -20,7 +23,8 @@ class FeedbackTests(unittest.TestCase):
         d.PILOT = d.ROOT / 'bcd-local-pilot'
         d.PILOT.mkdir()
         self.map = {'schemaVersion': '1.0', 'items': [{'mappingId': 'm1', 'knowledgeId': 'k1', 'review': {'transcriptLocator': d.VERIFIED_LOCATOR}, 'transcript': {'start': 0, 'end': 1}}]}
-        self.c = {'draftId': 'c1', 'templateVersion': 'v1', 'synthetic': True}
+        self.c = {'draftId': 'c1', 'sampleId': 's1', 'synthetic': True, 'draftStatus': 'published', 'templateVersion': 'v1', 'knowledgePoint': {}, 'explanation': {'text': 'original'}, 'commonMistake': {}, 'mcq': {}, 'unsupportedFields': [], 'review': {'required': True, 'reviewer': 'reviewer', 'reviewedAt': '2026-01-01T00:00:00+08:00', 'medicalReviewStatus': 'passed'}}
+        self.c['review']['contentSha256'] = c.content_sha256(self.c)
         mp = d.ROOT / d.PHASE_A_REL
         mp.parent.mkdir()
         mp.write_text(json.dumps(self.map), encoding='utf-8')
@@ -113,6 +117,72 @@ class FeedbackTests(unittest.TestCase):
             path.unlink(); self.reject(self.doc)
             path.write_bytes(b'{'); self.reject(self.doc)
             path.write_bytes(original)
+
+    def test_rejected_document_does_not_leak_c_template_content(self):
+        case = copy.deepcopy(self.doc)
+        case['events'][0]['eventId'] = ''
+        out = d.evaluate(case, self.map)
+        self.assertTrue(out['errors'])
+        for feedback in out['feedback']:
+            self.assertEqual(feedback['reviewContent'], [])
+            self.assertIsNone(feedback['suggestion'])
+            self.assertEqual(feedback['trace']['source'], f"{d.PHASE_A_REL}#items[m1]")
+
+    def test_c_template_requires_publishable_valid_review_before_derivation(self):
+        cases = []
+        unaudited = copy.deepcopy(self.c)
+        unaudited['review']['medicalReviewStatus'] = 'pending'
+        cases.append(('unaudited', unaudited))
+        malformed = copy.deepcopy(self.c)
+        malformed['review'] = 'passed'
+        cases.append(('malformed_review', malformed))
+        mismatched = copy.deepcopy(self.c)
+        mismatched['review']['contentSha256'] = '0' * 64
+        cases.append(('hash_mismatch', mismatched))
+        tampered = copy.deepcopy(self.c)
+        tampered['explanation']['text'] = 'tampered'
+        cases.append(('tampered_after_review', tampered))
+        for name, draft in cases:
+            with self.subTest(name=name):
+                self._set_c_draft(draft)
+                out = d.evaluate(self.doc, self.map)
+                self.assertEqual(out['errors'], [])
+                self.assertTrue(out['feedback'])
+                for feedback in out['feedback']:
+                    self.assertEqual(feedback['trace']['source'], f"{d.PHASE_A_REL}#items[m1]")
+                    self.assertEqual(feedback['reviewContent'], [])
+                    self.assertIsNone(feedback['suggestion'])
+                    self.assertIn('c_draft_review_invalid', [gap['code'] for gap in feedback['gaps']])
+
+    def _set_c_draft(self, draft):
+        path = d.PILOT / 'C-content-draft.json'
+        path.write_text(json.dumps(draft), encoding='utf-8')
+        self.doc['contentBindings']['cDraft']['sha256'] = d.sha256_file(path)
+        self.doc['contentBindings']['cDraft']['draftId'] = draft.get('draftId')
+        self.doc['contentBindings']['cDraft']['templateVersion'] = draft.get('templateVersion')
+        for question in self.doc['questions']:
+            question['contentVersion'] = draft.get('templateVersion')
+
+    def test_c_file_bytes_change_does_not_bypass_c_content_review_hash(self):
+        path = d.PILOT / 'C-content-draft.json'
+        original = json.loads(path.read_text(encoding='utf-8'))
+        try:
+            mutated = copy.deepcopy(original)
+            mutated['explanation']['text'] = 'changed after review'
+            path.write_text(json.dumps(mutated), encoding='utf-8')
+            out = d.evaluate(self.doc, self.map)
+            self.assertTrue(out['cDraftReview']['errors'])
+            self.assertIn('binding_bytes_mismatch:cDraft', out['errors'])
+            self.assertTrue(all(f['reviewContent'] == [] and f['suggestion'] is None for f in out['feedback'] if f['knowledgeId']))
+        finally:
+            path.write_text(json.dumps(original, ensure_ascii=False, indent=2), encoding='utf-8')
+
+    def test_legal_c_review_allows_derivation(self):
+        out = d.evaluate(self.doc, self.map)
+        self.assertEqual(out['errors'], [])
+        self.assertTrue(out['feedback'])
+        self.assertTrue(all(f['reviewContent'] for f in out['feedback'] if f['result'] == 'incorrect'))
+        self.assertIn('已绑定有效审校内容摘要', out['feedback'][0]['reviewContent'][1]['text'])
 
     def test_unmapped_and_unverified_no_advice(self):
         for unmapped in (True, False):

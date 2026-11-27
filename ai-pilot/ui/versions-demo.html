@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f4ed">
+<title>版本管理 · DEMO</title>
+<style>
+:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:#20251f;background:#f7f4ed;font-synthesis:none;--ink:#20251f;--muted:#72786f;--line:#e7e3d9;--paper:#fffefa;--green:#43644b;--green-dark:#304b38;--sage:#e8eee4;--rust:#b65f43;--focus:#2867c7;--radius:14px;--shadow:0 12px 36px #332a1509;--side:#f0ede5;--side-hover:#e9e5da;--side-active:#e0e7dc;--side-active-line:#cddbcc;--right:#fbf9f4;--diff-bg:#f4f1e9;--top:#f8f5eef0;--foot:#f7f4ed}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-size:12px;min-width:0}
+button,input,select{font:inherit}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.shell{height:100vh;display:grid;grid-template-columns:220px minmax(0,1fr) 320px;grid-template-rows:60px minmax(0,1fr) auto;overflow:hidden}
+.top{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:8px 22px;border-bottom:1px solid var(--line);background:var(--top);z-index:3;backdrop-filter:blur(12px)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:720;font-size:13px;letter-spacing:-.02em}
+.mark{width:29px;height:29px;border-radius:9px;background:var(--green);color:#fff;display:grid;place-items:center;font-family:Georgia,"Songti SC",serif;font-size:15px}
+.back{font-size:11px;color:#697166}
+.top-right{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted)}
+.top-right label{font-size:9px;color:#92958b}
+.top-right select{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:6px;color:var(--ink);font-size:10px}
+.local{color:var(--green);background:var(--sage);border-radius:99px;padding:6px 9px;font-size:10px;white-space:nowrap}
+.left{background:var(--side);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:16px;overflow:auto;min-width:0}
+.smallcap{font-size:9px;text-transform:uppercase;letter-spacing:.12em;color:#92958b;font-weight:700;padding:0 8px 6px}
+.version-list{display:grid;gap:6px}
+.version-item{width:100%;border:1px solid transparent;background:transparent;border-radius:10px;padding:9px 10px;text-align:left;display:grid;gap:3px;color:#5c6358;font-size:11px;line-height:1.35}
+.version-item:hover{background:var(--side-hover)}
+.version-item.active{background:var(--side-active);border-color:var(--side-active-line);color:var(--green-dark)}
+.v-line{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.v-no{font-size:11px;font-weight:700}
+.now{font-size:8px;font-weight:700;color:var(--green);background:var(--paper);border:1px solid var(--side-active-line);border-radius:99px;padding:2px 6px;white-space:nowrap}
+.v-title{display:block;font-size:10px;color:#6d736a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.version-item.active .v-title{color:#4a5a4c}
+.v-sub{display:flex;align-items:center;gap:6px;font-size:9px;color:#8b8d83;min-width:0}
+.v-status{border:1px solid var(--line);border-radius:99px;padding:1px 6px;background:transparent;color:var(--muted);white-space:nowrap;font-size:8.5px}
+.v-status[data-state="待审核"]{color:var(--rust)}
+.v-status[data-state="已审核"]{color:var(--green-dark);background:var(--sage);border-color:transparent}
+.v-status[data-state="已加入工作台"]{color:var(--green);border-style:dashed;border-color:var(--green)}
+.left-foot{margin-top:auto;border-top:1px solid var(--side-active-line);padding:12px 8px 0;font-size:9px;color:#8b8d83;line-height:1.65}
+.center{min-width:0;overflow:auto;padding:24px clamp(16px,3vw,34px) 36px}
+.crumb{font-size:10px;color:#92958b}
+.preview-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin:7px 0 12px}
+.preview-head h1{font:500 24px Georgia,"Songti SC",serif;letter-spacing:-.02em;margin:0 0 5px}
+.preview-sub{font-size:10px;color:var(--muted);margin:0;line-height:1.7}
+.chip{font-size:9px;border-radius:99px;padding:5px 9px;background:var(--paper);border:1px solid var(--line);color:var(--rust);white-space:nowrap}
+.chip[data-state="已审核"]{color:var(--green-dark);background:var(--sage);border-color:transparent}
+.chip[data-state="已加入工作台"]{color:var(--green);border-style:dashed;border-color:var(--green)}
+.sec{border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);margin-top:12px}
+.sec h2{font:500 15px Georgia,"Songti SC",serif;margin:0 0 6px;display:flex;align-items:center;gap:8px}
+.sec h2::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--green);opacity:.6;flex:0 0 auto}
+.sec p{margin:0;font-size:11.5px;line-height:1.85;color:#545a52;overflow-wrap:break-word}
+.hint{font-size:9.5px;color:#8b8d83;line-height:1.7;margin:16px 0 0}
+.right{background:var(--right);border-left:1px solid var(--line);padding:18px 16px 30px;overflow:auto;min-width:0;display:flex;flex-direction:column;gap:18px}
+.right h2{font:500 16px Georgia,"Songti SC",serif;margin:0}
+.block-title{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#92958b;font-weight:700;margin-bottom:8px}
+.compare{width:100%;border:1px solid var(--line);background:var(--paper);border-radius:9px;padding:9px 11px;font-size:11px;color:#54604f;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chev{font-size:9px;color:#8b8d83;white-space:nowrap}
+.diff{margin-top:8px;border:1px solid var(--line);border-radius:10px;background:var(--diff-bg);padding:11px 12px;font-size:10px;line-height:1.7}
+.diff-head{font-size:10px;font-weight:700;color:#5b6357;margin-bottom:6px}
+.diff-line{display:grid;grid-template-columns:12px minmax(0,1fr);gap:5px;padding:2px 3px;border-radius:4px;color:#4f564d}
+.diff-line .sign{font-weight:700;text-align:center}
+.diff-line.plus{background:#e8f0e4}
+.diff-line.plus .sign{color:#3f6846}
+.diff-line.minus{background:#f5e7e0}
+.diff-line.minus .sign{color:#9a523c}
+.diff-empty{margin:0;font-size:10px;line-height:1.7;color:#7f8278}
+.actions{display:grid;gap:7px}
+.btn{width:100%;border:1px solid var(--line);background:var(--paper);border-radius:9px;padding:10px 12px;font-size:11px;color:#4c574a;text-align:center}
+.btn:hover:not(:disabled){border-color:var(--side-active-line);background:var(--paper)}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:650}
+.btn.primary:hover:not(:disabled){background:var(--green-dark);border-color:var(--green-dark)}
+.btn:disabled{opacity:.62;cursor:not-allowed}
+.btn.primary:disabled{background:var(--sage);border-color:var(--side-active-line);color:var(--green-dark);opacity:1}
+.back-link{display:block;text-align:center;font-size:10px;color:var(--green);border:1px dashed var(--side-active-line);border-radius:9px;padding:9px;background:var(--paper)}
+.unimpl{border-top:1px solid var(--line);padding-top:14px;margin-top:auto}
+.unimpl h2{font:500 15px Georgia,"Songti SC",serif;margin:0 0 4px}
+.unimpl-note{font-size:9px;color:#8b8d83;line-height:1.6;margin:0 0 10px}
+.unimpl-list{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.unimpl-list li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px;align-items:start;font-size:9.5px;line-height:1.65;color:#656b62}
+.unimpl-list b{font-weight:650;color:#565c53}
+.tag{font-size:8px;line-height:1.6;color:#8a6a4a;background:#f1e8d7;border-radius:4px;padding:1px 5px;white-space:nowrap}
+.foot{grid-column:1/-1;border-top:1px solid var(--line);background:var(--foot,transparent);padding:9px 22px;font-size:9.5px;color:#8b8d83;display:flex;flex-wrap:wrap;gap:3px 16px;justify-content:space-between}
+.toast{position:fixed;top:72px;left:50%;transform:translate(-50%,-10px);opacity:0;background:#29372b;color:#fff;padding:10px 14px;border-radius:9px;font-size:11px;transition:.18s;z-index:9;pointer-events:none;box-shadow:0 8px 24px #332a1522}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+:root[data-theme="blue"]{--ink:#202a37;--muted:#67768a;--line:#dce4ee;--paper:#fcfdff;--green:#3e648e;--green-dark:#2e4f76;--sage:#e8eff8;--rust:#a85e47;background:#f2f5fa;color:var(--ink);--side:#edf2f8;--side-hover:#e5ecf6;--side-active:#dee9f6;--side-active-line:#c9dbf0;--right:#f7fafd;--diff-bg:#eef3f9;--top:#f4f7fbf0;--foot:#f2f5fa}
+:root[data-theme="rose"]{--ink:#322824;--muted:#81746c;--line:#eaded8;--paper:#fffdfa;--green:#8b6258;--green-dark:#6e4c44;--sage:#f2e8e2;--rust:#ad6752;background:#f8f2ed;color:var(--ink);--side:#f2eae4;--side-hover:#ebe1da;--side-active:#f1e2da;--side-active-line:#e2cdc4;--right:#fdf8f4;--diff-bg:#f6ede7;--top:#faf4eff0;--foot:#f8f2ed}
+@media(max-width:1000px){.shell{grid-template-columns:190px minmax(0,1fr) 280px}.left{padding:16px 9px}.right{padding:16px 12px}.center{padding:22px 18px 32px}.top{padding:8px 16px}.preview-head h1{font-size:22px}}
+@media(max-width:760px){.shell{height:auto;overflow:visible;grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:auto}.top{position:static;padding:10px 14px;gap:6px 10px}.brand{font-size:12px}.top-right{width:100%;justify-content:flex-start;flex-wrap:wrap}.left{border-right:0;border-bottom:1px solid var(--line);padding:12px;overflow:visible;gap:12px}.version-list{display:flex;gap:7px;overflow-x:auto;padding-bottom:6px}.version-item{flex:0 0 172px;border-color:var(--line);background:var(--paper)}.left-foot{display:none}.center{overflow:visible;padding:18px 14px 26px}.preview-head{flex-direction:column;gap:6px}.preview-head h1{font-size:21px}.right{overflow:visible;border-left:0;border-top:1px solid var(--line);padding:16px 14px 26px}.unimpl{margin-top:4px}.foot{flex-direction:column;gap:2px;padding:10px 14px}.toast{top:12px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header class="top">
+  <div class="brand" aria-label="知 · 版本管理"><span class="mark">知</span><span>版本管理</span></div>
+  <a class="back" href="workbench-demo.html">← 返回学习工作台</a>
+  <div class="top-right">
+    <label for="themeSelect">主题</label>
+    <select id="themeSelect" aria-label="选择主题"><option value="sage">书页绿</option><option value="blue">静谧蓝</option><option value="rose">暖沙粉</option></select>
+    <span class="local">本地合成 DEMO</span>
+  </div>
+</header>
+
+<aside class="left" aria-label="版本列表区">
+  <div>
+    <div class="smallcap">版本列表</div>
+    <nav class="version-list" aria-label="版本列表">
+      <button class="version-item active" data-version="v4" aria-pressed="true">
+        <span class="v-line"><b class="v-no">v4</b><span class="now">当前</span></span>
+        <span class="v-title">药物代谢 · 定稿候选</span>
+        <span class="v-sub"><span class="v-status" data-status data-state="待审核">待审核</span><time>今天 14:36</time></span>
+      </button>
+      <button class="version-item" data-version="v3" aria-pressed="false">
+        <span class="v-line"><b class="v-no">v3</b></span>
+        <span class="v-title">药物代谢 · 补充首过效应</span>
+        <span class="v-sub"><span class="v-status" data-status data-state="草稿">草稿</span><time>今天 14:34</time></span>
+      </button>
+      <button class="version-item" data-version="v2" aria-pressed="false">
+        <span class="v-line"><b class="v-no">v2</b></span>
+        <span class="v-title">药物代谢 · 结构调整</span>
+        <span class="v-sub"><span class="v-status" data-status data-state="已加入工作台">已加入工作台</span><time>昨天 20:12</time></span>
+      </button>
+      <button class="version-item" data-version="v1" aria-pressed="false">
+        <span class="v-line"><b class="v-no">v1</b></span>
+        <span class="v-title">药物代谢 · 初始整理</span>
+        <span class="v-sub"><span class="v-status" data-status data-state="草稿">草稿</span><time>昨天 20:05</time></span>
+      </button>
+    </nav>
+  </div>
+  <div class="left-foot">共 4 个版本<br>示例内容 · 仅存本机</div>
+</aside>
+
+<main class="center">
+  <div class="crumb">学习工作台　/　版本管理　/　内容预览</div>
+  <div class="preview-head">
+    <div>
+      <h1 id="previewTitle">药物代谢 · 定稿候选</h1>
+      <p class="preview-sub" id="previewMeta">版本 v4　·　今天 14:36　·　输入快照 #a3（讲义第 3 章 + 核对意见）</p>
+    </div>
+    <span class="chip" id="previewStatus" data-state="待审核">待审核</span>
+  </div>
+  <section class="sec">
+    <h2>核心定义</h2>
+    <p id="secDef">药物代谢（生物转化）是机体将药物转变为极性更高、更易排泄的代谢物的过程，肝脏是主要场所，肠道、肺与肾参与少量转化；代谢既可灭活药物，也可能生成活性代谢物。</p>
+  </section>
+  <section class="sec">
+    <h2>首过效应</h2>
+    <p id="secFirst">口服药物经胃肠道吸收后，在进入体循环前先经肠壁和肝脏代谢，使进入体循环的原形药量减少，称为首过效应；其强弱受药物理化性质、剂型、剂量、肝血流量与酶活性影响。</p>
+  </section>
+  <section class="sec">
+    <h2>需要核对</h2>
+    <p id="secCheck">定稿候选已合并影响因素，但具体药物举例与生物利用度换算仍留待人工补充；引用页码待核对。</p>
+  </section>
+  <p class="hint">切换左侧版本后，本页正文、元信息与右侧状态会同时更新。所有文字均为页面内写死的合成示例。</p>
+</main>
+
+<aside class="right" aria-label="差异与操作区">
+  <div>
+    <h2>差异与操作</h2>
+  </div>
+  <div>
+    <div class="block-title">差异</div>
+    <button class="compare" id="compareBtn" aria-expanded="false" aria-controls="diffBox">
+      <span>对比上一版</span><span class="chev" id="chev">展开</span>
+    </button>
+    <div class="diff" id="diffBox" hidden></div>
+  </div>
+  <div>
+    <div class="block-title">操作</div>
+    <div class="actions">
+      <button class="btn primary" id="addBtn">加入学习工作台</button>
+      <button class="btn" id="reviewBtn">标记为已审核</button>
+      <a class="back-link" id="backLink" href="workbench-demo.html" hidden>返回学习工作台查看 →</a>
+    </div>
+  </div>
+  <section class="unimpl" aria-labelledby="unimplTitle">
+    <h2 id="unimplTitle">本 DEMO 未实现</h2>
+    <p class="unimpl-note">以下部分刻意没有实现，页面行为仅用于演示交互流程。</p>
+    <ul class="unimpl-list">
+      <li><span class="tag">未实现</span><span><b>真实模型生成</b>：当前 4 个版本的内容都是页面内写死的合成示例，没有调用任何模型。</span></li>
+      <li><span class="tag">未实现</span><span><b>版本持久化到数据库 / 服务端</b>：版本与正文只存在于页面内存中，刷新后会回到默认示例。</span></li>
+      <li><span class="tag">未实现</span><span><b>加入学习工作台的落库与跨设备同步</b>：只写入本机 localStorage 的 learning-workbench-items，不会提交到后台，也不会同步到其他设备。</span></li>
+      <li><span class="tag">未实现</span><span><b>真实差异算法</b>：差异区显示的是预置的示例文本，没有对两个版本的正文做真实的文本比对。</span></li>
+      <li><span class="tag">未实现</span><span><b>用户身份与权限</b>：没有登录、角色与权限控制，任何打开页面的人都能执行全部操作。</span></li>
+    </ul>
+  </section>
+</aside>
+
+<footer class="foot"><span>数据仅存本机浏览器，不发送到任何服务。</span><span>版本管理 · 本地合成 DEMO</span></footer>
+</div>
+<div class="toast" id="toast"></div>
+<div class="sr" id="live" role="status" aria-live="polite"></div>
+
+<script>
+(()=>{'use strict';
+const KEY='learning-workbench-items';
+const versions=[
+  {id:'v4',title:'药物代谢 · 定稿候选',time:'今天 14:36',snapshot:'输入快照 #a3（讲义第 3 章 + 核对意见）',status:'待审核',
+   def:'药物代谢（生物转化）是机体将药物转变为极性更高、更易排泄的代谢物的过程，肝脏是主要场所，肠道、肺与肾参与少量转化；代谢既可灭活药物，也可能生成活性代谢物。',
+   first:'口服药物经胃肠道吸收后，在进入体循环前先经肠壁和肝脏代谢，使进入体循环的原形药量减少，称为首过效应；其强弱受药物理化性质、剂型、剂量、肝血流量与酶活性影响。',
+   check:'定稿候选已合并影响因素，但具体药物举例与生物利用度换算仍留待人工补充；引用页码待核对。',
+   diff:[{type:'plus',text:'补充“也可能生成活性代谢物”的说明'},{type:'plus',text:'把首过效应影响因素合并为一句'},{type:'minus',text:'删去核对提示里重复的表述'}]},
+  {id:'v3',title:'药物代谢 · 补充首过效应',time:'今天 14:34',snapshot:'输入快照 #a2（讲义第 3 章 + 补充要求）',status:'草稿',
+   def:'药物代谢（生物转化）是机体将药物转变为极性更高、更易排泄的代谢物的过程，肝脏是主要场所，肠道、肺与肾也参与少量转化。',
+   first:'口服药物经胃肠道吸收后，在进入体循环前先经过肠壁和肝脏代谢，导致进入体循环的原形药量减少。首过效应的强弱与药物本身、给药剂量、肝血流量及酶活性有关。',
+   check:'首过效应的影响因素已列出四类，但缺少具体药物举例；与生物利用度的换算关系需要复核。',
+   diff:[{type:'plus',text:'增加肠道、肺与肾参与代谢的说明'},{type:'plus',text:'补充首过效应的四类影响因素'},{type:'minus',text:'删去“生物转化”与“代谢”的重复定义句'}]},
+  {id:'v2',title:'药物代谢 · 结构调整',time:'昨天 20:12',snapshot:'输入快照 #a1（讲义第 3 章）',status:'草稿',
+   def:'药物代谢（生物转化）是机体将药物转变为极性更高、更易排泄的代谢物的过程，肝脏是主要场所。反应分为Ⅰ相（氧化、还原、水解）与Ⅱ相（结合）。',
+   first:'口服药物经肠壁与肝脏的首次代谢后，进入体循环的原形药量减少，这一现象称为首过效应。',
+   check:'Ⅰ相与Ⅱ相的代表反应仍需逐条核对；活性代谢物部分暂未展开。',
+   diff:[{type:'plus',text:'增加Ⅰ相 / Ⅱ相反应的分类'},{type:'plus',text:'补充“首过效应”术语'},{type:'minus',text:'删去只保留教材原句的重复段落'}]},
+  {id:'v1',title:'药物代谢 · 初始整理',time:'昨天 20:05',snapshot:'输入快照 #a0（讲义第 3 章）',status:'草稿',
+   def:'药物代谢指药物在体内经酶促或非酶促反应发生化学结构改变的过程，主要在肝脏进行，产物通常极性增强、更易排出。',
+   first:'部分口服药物在经胃肠道吸收后、进入体循环前即被代谢，使进入体循环的原形药量减少。',
+   check:'初始整理只保留了教材定义，尚未区分Ⅰ相与Ⅱ相反应，需对照课程讲义补充。',
+   diff:[]}
+];
+const state={current:'v4',diffOpen:false,reviewed:{}};
+let items=[];
+
+async function loadVersions(){
+  try{
+    const response=await fetch('/api/versions',{headers:{'Accept':'application/json'}});
+    if(!response.ok)throw new Error('api_unavailable');
+    const data=await response.json();
+    const list=Array.isArray(data&&data.items)?data.items:[];
+    return list.map(item=>({version:item.version,title:item.title,addedAt:item.created_at}));
+  }catch(error){
+    return loadItems();
+  }
+}
+async function saveVersion(record){
+  try{
+    const response=await fetch('/api/versions',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body:JSON.stringify({version:record.version,title:record.title,body:currentVersion().def})
+    });
+    if(!response.ok)throw new Error('api_unavailable');
+    return 'api';
+  }catch(error){
+    saveItems(items.filter(item=>item&&item.version!==record.version).concat(record));
+    return 'local';
+  }
+}
+
+function loadItems(){
+  try{
+    const raw=localStorage.getItem(KEY);
+    if(raw===null){
+      const seed=[{version:'v2',title:'药物代谢 · 结构调整',addedAt:'2026-11-26T20:12:00+08:00'}];
+      localStorage.setItem(KEY,JSON.stringify(seed));
+      return seed;
+    }
+    const parsed=JSON.parse(raw);
+    return Array.isArray(parsed)?parsed:[];
+  }catch(error){
+    return [];
+  }
+}
+function saveItems(next){
+  items=next;
+  try{localStorage.setItem(KEY,JSON.stringify(next))}catch(error){}
+}
+function isAdded(id){
+  return items.some(item=>item&&item.version===id);
+}
+function currentVersion(){
+  return versions.find(version=>version.id===state.current)||versions[0];
+}
+function previousVersion(){
+  const index=versions.findIndex(version=>version.id===state.current);
+  return versions[index+1]||null;
+}
+function displayStatus(version){
+  if(state.reviewed[version.id])return '已审核';
+  if(isAdded(version.id))return '已加入工作台';
+  return version.status;
+}
+
+const toast=document.getElementById('toast');
+const live=document.getElementById('live');
+const compareBtn=document.getElementById('compareBtn');
+const addBtn=document.getElementById('addBtn');
+const reviewBtn=document.getElementById('reviewBtn');
+const backLink=document.getElementById('backLink');
+const diffBox=document.getElementById('diffBox');
+let toastTimer,liveTimer;
+
+function notify(message){
+  toast.textContent=message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>toast.classList.remove('show'),2400);
+}
+function announce(message){
+  clearTimeout(liveTimer);
+  live.textContent='';
+  liveTimer=setTimeout(()=>{live.textContent=message},30);
+}
+
+function renderDiff(){
+  diffBox.hidden=!state.diffOpen;
+  diffBox.replaceChildren();
+  if(!state.diffOpen)return;
+  const version=currentVersion();
+  const previous=previousVersion();
+  const head=document.createElement('div');
+  head.className='diff-head';
+  if(!previous){
+    head.textContent='差异对比';
+    diffBox.append(head);
+    const empty=document.createElement('p');
+    empty.className='diff-empty';
+    empty.textContent='没有更早版本可对比：'+version.id+' 是最早的版本。';
+    diffBox.append(empty);
+    return;
+  }
+  head.textContent=previous.id+' → '+version.id+' 差异';
+  diffBox.append(head);
+  version.diff.forEach(line=>{
+    const row=document.createElement('div');
+    row.className='diff-line '+(line.type==='plus'?'plus':'minus');
+    const sign=document.createElement('span');
+    sign.className='sign';
+    sign.textContent=line.type==='plus'?'+':'-';
+    const text=document.createElement('span');
+    text.textContent=line.text;
+    row.append(sign,text);
+    diffBox.append(row);
+  });
+}
+
+function render(){
+  const version=currentVersion();
+  document.getElementById('previewTitle').textContent=version.title;
+  document.getElementById('previewMeta').textContent='版本 '+version.id+'　·　'+version.time+'　·　'+version.snapshot;
+  document.getElementById('secDef').textContent=version.def;
+  document.getElementById('secFirst').textContent=version.first;
+  document.getElementById('secCheck').textContent=version.check;
+
+  const status=displayStatus(version);
+  const chip=document.getElementById('previewStatus');
+  chip.textContent=status;
+  chip.dataset.state=status;
+
+  document.querySelectorAll('.version-item').forEach(button=>{
+    const data=versions.find(item=>item.id===button.dataset.version);
+    const active=button.dataset.version===state.current;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',String(active));
+    const badge=button.querySelector('[data-status]');
+    const badgeStatus=displayStatus(data);
+    badge.textContent=badgeStatus;
+    badge.dataset.state=badgeStatus;
+  });
+
+  const added=isAdded(version.id);
+  addBtn.disabled=added;
+  addBtn.textContent=added?'已加入学习工作台 ✓':'加入学习工作台';
+  backLink.hidden=!added;
+
+  const reviewed=Boolean(state.reviewed[version.id]);
+  reviewBtn.disabled=reviewed;
+  reviewBtn.textContent=reviewed?'已审核':'标记为已审核';
+
+  compareBtn.setAttribute('aria-expanded',String(state.diffOpen));
+  document.getElementById('chev').textContent=state.diffOpen?'收起':'展开';
+  renderDiff();
+}
+
+function selectVersion(id){
+  if(!versions.some(version=>version.id===id))return;
+  state.current=id;
+  state.diffOpen=false;
+  render();
+  const version=currentVersion();
+  announce('已切换到版本 '+version.id+'：'+version.title);
+}
+
+document.querySelectorAll('.version-item').forEach(button=>{
+  button.addEventListener('click',()=>selectVersion(button.dataset.version));
+});
+
+compareBtn.addEventListener('click',()=>{
+  state.diffOpen=!state.diffOpen;
+  render();
+  const version=currentVersion();
+  const previous=previousVersion();
+  if(!state.diffOpen){
+    notify('已收起差异');
+    announce('已收起差异');
+    return;
+  }
+  if(!previous){
+    notify('没有更早版本可对比');
+    announce('版本 '+version.id+' 没有更早版本可对比');
+  }else{
+    notify('已展开 '+previous.id+' 与 '+version.id+' 的差异');
+    announce('已展开版本 '+previous.id+' 与 '+version.id+' 的差异');
+  }
+});
+
+addBtn.addEventListener('click',async()=>{
+  const version=currentVersion();
+  if(isAdded(version.id))return;
+  addBtn.disabled=true;
+  const record={version:version.id,title:version.title,addedAt:new Date().toISOString()};
+  const source=await saveVersion(record);
+  if(source==='api')items=items.filter(item=>item&&item.version!==version.id).concat(record);
+  render();
+  notify('已将 '+version.id+' 加入学习工作台');
+  announce('版本 '+version.id+' 已加入学习工作台，可在学习工作台中查看');
+});
+
+reviewBtn.addEventListener('click',()=>{
+  const version=currentVersion();
+  if(state.reviewed[version.id])return;
+  state.reviewed[version.id]=true;
+  render();
+  notify('已将 '+version.id+' 标记为已审核');
+  announce('版本 '+version.id+' 的状态已更新为已审核');
+});
+
+const themeSelect=document.getElementById('themeSelect');
+const storedTheme=localStorage.getItem('learning-demo-theme');const savedTheme=['sage','blue','rose'].includes(storedTheme)?storedTheme:'sage';
+document.documentElement.dataset.theme=savedTheme;
+themeSelect.value=savedTheme;
+themeSelect.addEventListener('change',()=>{
+  document.documentElement.dataset.theme=themeSelect.value;
+  try{localStorage.setItem('learning-demo-theme',themeSelect.value)}catch(error){}
+  announce('主题已切换');
+});
+new MutationObserver(()=>{const want=themeSelect.value;if(document.documentElement.dataset.theme!==want)document.documentElement.dataset.theme=want}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+loadVersions().then(list=>{items=list;render()});
+})();
+</script>
+</body></html>

@@ -2,6 +2,7 @@
 """C：仅 stdlib、合成模板；build 构建，validate 运行结构与对抗 QA。"""
 from __future__ import annotations
 
+import argparse
 import copy
 import hashlib
 import importlib.util
@@ -24,6 +25,10 @@ Q2 = "第一步由一个称为“调节环节甲”的环节控制"
 Q3 = "物质 B 会通过“清除环节乙”被移除"
 TEXT = {"type": "string", "minLength": 1}
 INTEGER = {"type": "integer", "minimum": 0}
+CONTENT_FIELDS = ["draftId", "sampleId", "synthetic", "templateVersion", "knowledgePoint",
+                  "explanation", "commonMistake", "mcq", "unsupportedFields"]
+PUBLISH_STATUSES = {"published", "released", "可发布"}
+HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
 def obj(properties, required=None):
@@ -66,7 +71,9 @@ DRAFT_SCHEMA = obj({
     "unsupportedFields": array(obj({"claimId": TEXT, "field": TEXT, "support": {"const": "unsupported"}, "reason": TEXT})),
     "review": obj({"required": {"const": True}, "reviewer": {"type": ["string", "null"], "minLength": 1},
                    "reviewedAt": {"type": ["string", "null"], "minLength": 1},
-                   "medicalReviewStatus": {"enum": ["not_performed", "pending", "failed", "passed"]}})})
+                   "medicalReviewStatus": {"enum": ["not_performed", "pending", "failed", "passed"]},
+                   "contentSha256": {"type": ["string", "null"]}},
+                  required=["required", "reviewer", "reviewedAt", "medicalReviewStatus"])})
 
 
 def now_iso():
@@ -83,6 +90,15 @@ def u16_slice(text, start, end):
 
 def sha256_text(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def content_sha256(draft):
+    """对审校内容字段做 canonical JSON 后取 sha256；供 C 门禁与 D 阶段复用。"""
+    if not isinstance(draft, dict):
+        raise TypeError("draft_must_be_object")
+    payload = json.dumps({key: draft.get(key) for key in CONTENT_FIELDS},
+                         ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return sha256_text(payload)
 
 
 def sha256_file(path):
@@ -128,6 +144,93 @@ def build():
     for name, value in [("C-input-schema.json", SCHEMA), ("C-sample-input.json", sample), ("C-content-draft.json", draft)]:
         write_json(PILOT / name, value)
     print("built: C-input-schema.json, C-sample-input.json, C-content-draft.json")
+
+
+SENTENCE_DELIMITERS = "。！？；"
+
+
+def _u16_offsets(text):
+    offsets, total = [0], 0
+    for char in text:
+        total += 2 if ord(char) > 0xFFFF else 1
+        offsets.append(total)
+    return offsets
+
+
+def _sentence_spans(text):
+    spans, start = [], 0
+    for index, char in enumerate(text):
+        if char in "\r\n":
+            if text[start:index].strip():
+                spans.append((start, index))
+            start = index + 1
+        elif char in SENTENCE_DELIMITERS:
+            end = index + 1
+            if text[start:end].strip():
+                spans.append((start, end))
+            start = end
+    if text[start:].strip():
+        spans.append((start, len(text)))
+    return spans
+
+
+def sample_sentences(sample):
+    """按句切分 sourceDocs，返回带精确 UTF-16 偏移与原文引用的句子列表。"""
+    sentences = []
+    for doc in sample["sourceDocs"]:
+        text = doc["text"]
+        offsets = _u16_offsets(text)
+        for start, end in _sentence_spans(text):
+            sentences.append({"sourceId": doc["sourceId"], "start": offsets[start],
+                              "end": offsets[end], "quote": text[start:end]})
+    return sentences
+
+
+def draft_for_sample(sample):
+    """从任意合法合成 sample 确定性生成 draft；不调用模型、不做语义推断。"""
+    sentences = sample_sentences(sample)
+    if not sentences:
+        raise ValueError("sample_has_no_sentence")
+    limit = min(6, len(sentences), sample["request"]["maxClaims"])
+    claims = [{"claimId": "ec-c" + str(index), "text": sentence["quote"], "support": "supported",
+               "sourceRef": dict(sentence)}
+              for index, sentence in enumerate(sentences[:limit], 1)]
+    first = dict(sentences[0])
+    second = dict(sentences[1] if len(sentences) > 1 else sentences[0])
+    return {
+        "draftId": "ec-draft-001", "sampleId": sample["sampleId"], "synthetic": True,
+        "draftStatus": "needs_human_review", "templateVersion": "ec-template-v1",
+        "generator": {"mode": "deterministic_template", "modelCalled": False, "model": None,
+                      "note": "本地确定性模板按原句切分生成，未调用模型。"},
+        "knowledgePoint": {"id": "ec-kp-001", "title": "合成样例结构要点（结构演示）", "claims": claims},
+        "explanation": {"text": "合成样例的核心陈述见引用第 1 句，未做任何改写。", "sourceRefs": [dict(first)]},
+        "commonMistake": {"text": "易错点：需回到引用第 2 句核对原表述，避免脱离原文推断。",
+                          "sourceRefs": [dict(second)]},
+        "mcq": {"stem": "下列哪一项直接摘自合成样例原文？", "options": [
+            {"key": "A", "text": first["quote"]},
+            {"key": "B", "text": "合成干扰项（结构演示）乙"},
+            {"key": "C", "text": "合成干扰项（结构演示）丙"},
+            {"key": "D", "text": "合成干扰项（结构演示）丁"}],
+            "answer": "A", "explanation": {"text": "选项 A 与引用第 1 句原样一致。",
+                                          "sourceRefs": [dict(first)]}},
+        "unsupportedFields": [],
+        "review": {"required": True, "reviewer": None, "reviewedAt": None,
+                   "medicalReviewStatus": "not_performed", "contentSha256": None},
+    }
+
+
+def build_from_sample(sample_path, out_dir):
+    """校验 sample 后把 sample 与确定性 draft 写入 out_dir。返回 (sample, draft, errors)。"""
+    sample = json.loads(Path(sample_path).read_text(encoding="utf-8"))
+    errors = check_sample(sample)
+    if errors:
+        return sample, None, errors
+    draft = draft_for_sample(sample)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    write_json(out / "C-sample-input.json", sample)
+    write_json(out / "C-content-draft.json", draft)
+    return sample, draft, []
 
 
 def same_json(left, right):
@@ -276,8 +379,19 @@ def check_publish_gate(draft):
     complete = (isinstance(review.get("reviewer"), str) and bool(review["reviewer"].strip())
                 and valid_review_date(review.get("reviewedAt")) and review.get("medicalReviewStatus") == "passed"
                 and review.get("required") is True)
-    if (draft.get("draftStatus") in {"published", "released", "可发布"} or review.get("medicalReviewStatus") == "passed") and not complete:
-        errors.append("publish_without_human_medical_review")
+    expected = content_sha256(draft)
+    claimed = review.get("contentSha256")
+    if claimed is not None and not isinstance(claimed, str):
+        return ["review_content_hash_invalid"]
+    mismatch = claimed is not None and not (isinstance(claimed, str) and HEX64.fullmatch(claimed)
+                                            and claimed == expected)
+    if mismatch:
+        errors.append("review_content_hash_mismatch")
+    if draft.get("draftStatus") in PUBLISH_STATUSES or review.get("medicalReviewStatus") == "passed":
+        if not complete:
+            errors.append("publish_without_human_medical_review")
+        if not mismatch and claimed != expected:
+            errors.append("review_content_hash_required")
     return errors
 
 
@@ -297,7 +411,7 @@ def evaluate(draft, sample, schema=None):
         errors += check_refs(draft, sample) + check_mcq(draft) + check_publish_gate(draft)
         extra, pending = check_unsupported(draft)
         errors += extra
-        if pending and draft["draftStatus"] in {"published", "released", "可发布"}:
+        if pending and draft["draftStatus"] in PUBLISH_STATUSES:
             errors.append("publish_with_unsupported_claim")
         return {"result": "rejected" if errors else ("blocked_pending_review" if pending else "pass"), "errors": errors, "pending": pending}
     except (TypeError, ValueError, KeyError, AttributeError, RecursionError):
@@ -322,7 +436,8 @@ def validate():
                  "actual": outcome["result"], "passed": outcome["result"] == "pass", "detail": outcome["errors"]}]
     reviewed = copy.deepcopy(draft)
     reviewed["draftStatus"] = "published"
-    reviewed["review"] = {"required": True, "reviewer": "synthetic-reviewer", "reviewedAt": started, "medicalReviewStatus": "passed"}
+    reviewed["review"] = {"required": True, "reviewer": "synthetic-reviewer", "reviewedAt": started,
+                          "medicalReviewStatus": "passed", "contentSha256": content_sha256(reviewed)}
     actual = evaluate(reviewed, sample)
     positive.append({"checkId": "C-P2", "rule": "合成审校字段门禁正例（不是真实医学审校）", "expected": "pass", "actual": actual["result"], "passed": actual["result"] == "pass", "detail": actual["errors"]})
     all_rows = positive + negative
@@ -336,11 +451,11 @@ def validate():
                           "negativeCases": len(negative), "negativeAsExpected": sum(r["passed"] for r in negative),
                           "caseCount": len(all_rows), "passed": sum(r["passed"] for r in all_rows),
                           "failed": sum(not r["passed"] for r in all_rows), "allPassed": all(r["passed"] for r in all_rows),
-                          "draftStatus": draft.get("draftStatus"), "publishable": outcome["result"] == "pass" and draft.get("draftStatus") in {"published", "released", "可发布"}},
+                          "draftStatus": draft.get("draftStatus"), "publishable": outcome["result"] == "pass" and draft.get("draftStatus") in PUBLISH_STATUSES},
               "limits": ["仅 stdlib 和合成数据；无网络、模型调用或依赖安装。",
                          "仅实现声明的 JSON Schema 子集及本地安全约束，不是完整 draft-07 验证器；文本 minLength 另拒绝纯空白。",
                          "引用精确匹配与结构校验不证明语义蕴含、医学正确性、教学效果或临床可用。MCQ 题干/选项由必填解析引用承载，非逐选项语义核验。",
-                         "审校门禁仅校验人工姓名、带时区合法且非未来日期、医学 passed 字段，不能认证真实审校身份或审校事实。",
+                         "审校门禁校验人工姓名、带时区合法且非未来日期、医学 passed 字段，并要求 review.contentSha256 绑定被审校内容；内容修改后哈希不符即失效，但不能认证真实审校身份或审校事实。",
                          "maxClaims 限定 knowledgePoint.claims 数量；封闭结构禁止隐藏字段，未对自由文本中的多断言做 NLP 计数。",
                          f"本次内置 QA 为 {len(positive)} 正例与 {len(negative)} 对抗变体，仅单条合成模板，不代表全学科覆盖。"]}
     stamp = datetime.now(TZ).strftime("%Y%m%d-%H%M%S-%f")
@@ -358,5 +473,25 @@ if __name__ == "__main__":
         build()
     elif cmd == "validate":
         validate()
+    elif cmd == "build-from-sample":
+        parser = argparse.ArgumentParser(prog="c_pipeline.py build-from-sample")
+        parser.add_argument("--sample", required=True)
+        parser.add_argument("--out-dir", required=True)
+        args = parser.parse_args(sys.argv[2:])
+        try:
+            sample, draft, errors = build_from_sample(args.sample, args.out_dir)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"error": "unreadable_sample", "detail": type(exc).__name__},
+                             ensure_ascii=False))
+            raise SystemExit(1)
+        if errors:
+            print(json.dumps({"error": "invalid_sample", "errors": errors},
+                             ensure_ascii=False, indent=2))
+            raise SystemExit(1)
+        print(json.dumps({"sampleId": sample["sampleId"], "draftId": draft["draftId"],
+                          "evaluation": evaluate(draft, sample)["result"],
+                          "written": [str(Path(args.out_dir) / "C-sample-input.json"),
+                                      str(Path(args.out_dir) / "C-content-draft.json")]},
+                         ensure_ascii=False, indent=2))
     else:
-        raise SystemExit("可用命令：build / validate")
+        raise SystemExit("可用命令：build / validate / build-from-sample")

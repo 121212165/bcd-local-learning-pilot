@@ -1,0 +1,134 @@
+import json
+import os
+import pathlib
+import secrets
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from learning_contract import TEMPLATES
+from learning_workflow import LearningWorkflow
+from provider_catalog import list_providers
+from supabase_store import choose_version_repo
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+MAX_BODY = 65536
+
+
+def load_sample():
+    return json.loads((ROOT.parent / 'C-sample-input.json').read_text(encoding='utf-8'))
+
+def create_server(database_path=None, host='127.0.0.1', port=8765):
+    if host != '127.0.0.1':
+        raise ValueError('loopback_only')
+    workflow = LearningWorkflow(database_path or ROOT / 'learning.db')
+    versions = choose_version_repo(os.environ, sqlite_factory=lambda: workflow.store)
+    csrf = secrets.token_urlsafe(32)
+    class Handler(BaseHTTPRequestHandler):
+        def finish(self):
+            try:
+                super().finish()
+            finally:
+                if getattr(self.server, '_closing', False):
+                    workflow.close()
+        def log_message(self, fmt, *args):
+            return
+        def headers_out(self, status, typ='application/json; charset=utf-8'):
+            self.send_response(status)
+            self.send_header('Content-Type', typ)
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+        def send_json(self, status, value):
+            self.headers_out(status)
+            self.wfile.write(json.dumps(value, ensure_ascii=False).encode())
+        def guard(self, post=False):
+            if self.client_address[0] != '127.0.0.1' or self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
+                self.send_json(403, {'error':'forbidden'}); return False
+            expected_origin = f'http://127.0.0.1:{self.server.server_port}'
+            if not post and self.headers.get('Origin') not in (None, expected_origin):
+                self.send_json(403, {'error':'forbidden'}); return False
+            if post and self.headers.get('Origin') != expected_origin:
+                self.send_json(403, {'error':'forbidden'}); return False
+            if post and (self.headers.get('X-CSRF-Token') != csrf or self.headers.get('Cookie') != f'csrf={csrf}'):
+                self.send_json(403, {'error':'forbidden'}); return False
+            return True
+        def do_GET(self):
+            if not self.guard(): return
+            if self.path == '/':
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Set-Cookie', f'csrf={csrf}; SameSite=Strict; Path=/')
+                self.end_headers()
+                self.wfile.write((ROOT/'ui'/'index.html').read_bytes())
+            elif self.path in {'/assistant-demo.html', '/workbench-demo.html', '/versions-demo.html'}:
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write((ROOT/'ui'/self.path.lstrip('/')).read_bytes())
+            elif self.path == '/api/session':
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json; charset=utf-8')
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Set-Cookie', f'csrf={csrf}; HttpOnly; SameSite=Strict; Path=/')
+                self.end_headers()
+                self.wfile.write(json.dumps({'csrf':csrf}).encode())
+            elif self.path == '/api/sample': self.send_json(200, load_sample())
+            elif self.path == '/api/templates': self.send_json(200, TEMPLATES)
+            elif self.path == '/api/providers': self.send_json(200, list_providers())
+            elif self.path == '/api/versions': self.send_json(200, {'items': versions.list_versions()})
+            else: self.send_json(404, {'error':'not_found'})
+        def do_POST(self):
+            length = self.headers.get('Content-Length','')
+            if not length.isdigit():
+                self.close_connection = True
+                self.send_json(411, {'error':'length_required'}); return
+            declared = int(length)
+            raw = self.rfile.read(min(declared, MAX_BODY + 1))
+            remaining = declared - len(raw)
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, 65536))
+                if not chunk: break
+                remaining -= len(chunk)
+            if not self.guard(True): return
+            if self.path not in {'/api/preview','/api/cancel','/api/confirm','/api/edit','/api/review','/api/rollback','/api/history','/api/versions'}:
+                self.send_json(404, {'error':'not_found'}); return
+            if self.headers.get_content_type() != 'application/json': self.send_json(415, {'error':'json_required'}); return
+            if declared > MAX_BODY: self.send_json(413, {'error':'body_too_large'}); return
+            try:
+                b=json.loads(raw)
+                if not isinstance(b,dict): raise ValueError()
+                path=self.path
+                status=200
+                if path=='/api/versions':
+                    if set(b) != {'version','title','body'} or not all(isinstance(b[key],str) for key in ('version','title','body')):
+                        raise ValueError()
+                    r=versions.add_version(b['version'],b['title'],b['body']); status=201
+                elif path=='/api/preview': r=workflow.preview(load_sample(),b.get('instruction'),b.get('provider','synthetic'),b.get('template_version','learning-html-v1'))
+                elif path=='/api/cancel': r={'cancelled':workflow.cancel(b['session'],b['approval'])}
+                elif path=='/api/confirm': r=workflow.confirm(b['session'],b['approval'])
+                elif path=='/api/edit': r=workflow.edit(b['session'],b['candidate'])
+                elif path=='/api/review': r=workflow.review(b['session'],b['status'])
+                elif path=='/api/rollback': r=workflow.rollback(b['session'],b['target_id'])
+                else: r=workflow.history(b['session'])
+                self.send_json(status,r)
+            except (ValueError,KeyError,TypeError,json.JSONDecodeError): self.send_json(400, {'error':'invalid_request'})
+    server=ThreadingHTTPServer((host,port),Handler)
+    server.workflow=workflow
+    original_shutdown = server.shutdown
+    def shutdown_and_close():
+        original_shutdown()
+        workflow.close()
+    server.shutdown = shutdown_and_close
+    return server
+
+if __name__=='__main__':
+    import sys
+    create_server(sys.argv[1] if len(sys.argv) > 1 else None,
+                  port=int(sys.argv[2]) if len(sys.argv) > 2 else 8765).serve_forever()

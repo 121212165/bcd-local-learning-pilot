@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+
+# 本地运行时数据（不入库）
+ai-pilot/learning.db
+ai-pilot/runs/
+*.db
+
+# 工具与编辑器
+.superpowers/
+.vscode/
+.idea/
+
+# 环境与密钥
+.env
+.env.*

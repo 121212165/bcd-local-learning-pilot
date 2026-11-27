@@ -5,6 +5,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 UI = Path(__file__).resolve().parents[1] / "ui"
+PAGES = ("workbench-demo.html", "library.html", "quiz.html", "wrongbook.html",
+         "review.html", "search.html", "assistant-demo.html", "versions-demo.html")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import provider_catalog
@@ -162,14 +164,18 @@ class ByokPageTests(unittest.TestCase):
 class _Anchors(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.ids, self.hrefs = set(), []
+        self.ids, self.hrefs, self.files = set(), [], []
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if a.get("id"):
             self.ids.add(a["id"])
-        if tag == "a" and a.get("href", "").startswith("#"):
-            self.hrefs.append(a["href"][1:])
+        if tag == "a" and a.get("href"):
+            href = a["href"]
+            if href.startswith("#"):
+                self.hrefs.append(href[1:])
+            else:
+                self.files.append(href)
 
 
 def _parse(name):
@@ -202,22 +208,45 @@ class _NavItems(HTMLParser):
 
 class NavTargetTests(unittest.TestCase):
     def test_every_anchor_resolves(self):
-        for page in ("workbench-demo.html", "assistant-demo.html", "versions-demo.html"):
+        for page in PAGES:
             with self.subTest(page=page):
                 p = _parse(page)
                 missing = [h for h in p.hrefs if h and h not in p.ids]
                 self.assertEqual([], missing)
+                for href in p.files:
+                    local = href.split("#")[0].split("?")[0]
+                    if not local or local.startswith(("http://", "https://", "mailto:")):
+                        continue
+                    with self.subTest(page=page, href=href):
+                        self.assertTrue((UI / local).exists(), f"{page} 指向不存在的文件 {href}")
 
-    def test_sidebar_marks_unimplemented_items(self):
+    def test_sidebar_has_no_unimplemented_items(self):
         html = (UI / "workbench-demo.html").read_text(encoding="utf-8")
         sidebar = re.search(r'<aside class="side">.*?</aside>', html, re.S)
         self.assertIsNotNone(sidebar)
         nav = _NavItems()
         nav.feed(sidebar.group(0))
         anchors = nav.items
-        for label in ("自测", "错题本", "复习单"):
+        for label, target in (
+            ("今日", "workbench-demo.html"),
+            ("课程与资料", "library.html"),
+            ("自测", "quiz.html"),
+            ("错题本", "wrongbook.html"),
+            ("复习单", "review.html"),
+            ("版本管理", "versions-demo.html"),
+            ("搜索资料", "search.html"),
+        ):
             with self.subTest(label=label):
                 matched = [(text, attrs) for text, attrs in anchors if label in text]
                 self.assertTrue(matched, f"侧栏缺少「{label}」")
                 for _, attrs in matched:
-                    self.assertIn("data-unimplemented", attrs)
+                    self.assertNotIn("data-unimplemented", attrs)
+                    self.assertNotIn("nav-disabled", attrs.get("class", ""))
+                    self.assertEqual(target, attrs.get("href", "").split("?")[0])
+
+    def test_each_page_reaches_all_five_features(self):
+        for page in ("library.html", "quiz.html", "wrongbook.html", "review.html", "search.html"):
+            with self.subTest(page=page):
+                html = (UI / page).read_text(encoding="utf-8")
+                for target in ("library.html", "quiz.html", "wrongbook.html", "review.html", "versions-demo.html", "search.html"):
+                    self.assertIn('href="' + target + '"', html)

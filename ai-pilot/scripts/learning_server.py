@@ -10,6 +10,18 @@ from supabase_store import choose_version_repo
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MAX_BODY = 65536
+CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
+       "connect-src 'self'; img-src 'self' data:; frame-src 'self' data:; frame-ancestors 'none'; "
+       "base-uri 'none'; form-action 'self'")
+PAGES = {'/assistant-demo.html', '/workbench-demo.html', '/versions-demo.html',
+         '/library.html', '/quiz.html', '/wrongbook.html', '/review.html', '/search.html'}
+ASSETS = {
+    '/assets/app.css': 'text/css; charset=utf-8',
+    '/assets/shell.css': 'text/css; charset=utf-8',
+    '/assets/data.js': 'application/javascript; charset=utf-8',
+    '/assets/store.js': 'application/javascript; charset=utf-8',
+    '/assets/theme.js': 'application/javascript; charset=utf-8',
+}
 
 
 def load_sample():
@@ -34,7 +46,7 @@ def create_server(database_path=None, host='127.0.0.1', port=8765):
             self.send_response(status)
             self.send_header('Content-Type', typ)
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            self.send_header('Content-Security-Policy', CSP)
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
         def send_json(self, status, value):
@@ -53,28 +65,31 @@ def create_server(database_path=None, host='127.0.0.1', port=8765):
             return True
         def do_GET(self):
             if not self.guard(): return
-            if self.path == '/':
+            route = self.path.split('?', 1)[0]
+            if route == '/':
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/html; charset=utf-8')
                 self.send_header('X-Content-Type-Options', 'nosniff')
-                self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                self.send_header('Content-Security-Policy', CSP)
                 self.send_header('Cache-Control', 'no-store')
                 self.send_header('Set-Cookie', f'csrf={csrf}; SameSite=Strict; Path=/')
                 self.end_headers()
                 self.wfile.write((ROOT/'ui'/'index.html').read_bytes())
-            elif self.path in {'/assistant-demo.html', '/workbench-demo.html', '/versions-demo.html'}:
+            elif route in PAGES or route in ASSETS:
+                relative = route.lstrip('/')
+                content_type = ASSETS.get(route, 'text/html; charset=utf-8')
                 self.send_response(200)
-                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.send_header('Content-Type', content_type)
                 self.send_header('X-Content-Type-Options', 'nosniff')
-                self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                self.send_header('Content-Security-Policy', CSP)
                 self.send_header('Cache-Control', 'no-store')
                 self.end_headers()
-                self.wfile.write((ROOT/'ui'/self.path.lstrip('/')).read_bytes())
+                self.wfile.write((ROOT/'ui'/relative).read_bytes())
             elif self.path == '/api/session':
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json; charset=utf-8')
                 self.send_header('X-Content-Type-Options', 'nosniff')
-                self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                self.send_header('Content-Security-Policy', CSP)
                 self.send_header('Cache-Control', 'no-store')
                 self.send_header('Set-Cookie', f'csrf={csrf}; HttpOnly; SameSite=Strict; Path=/')
                 self.end_headers()

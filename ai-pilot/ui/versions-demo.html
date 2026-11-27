@@ -222,7 +222,8 @@ const versions=[
    check:'初始整理只保留了教材定义，尚未区分Ⅰ相与Ⅱ相反应，需对照课程讲义补充。',
    diff:[]}
 ];
-const state={current:'v4',diffOpen:false,reviewed:{}};
+function loadReviewed(){try{const map=JSON.parse(localStorage.getItem('lwb:reviewed:v1')||'{}');return map&&typeof map==='object'?map:{}}catch(error){return {}}}
+const state={current:'v4',diffOpen:false,reviewed:loadReviewed()};
 let items=[];
 
 async function fetchCloudVersions(){
@@ -261,7 +262,7 @@ function applyCloudVersions(rows){
   });
   versions.splice(0,versions.length,...mapped);
   state.current=versions[0].id;
-  state.reviewed={};
+  state.reviewed=loadReviewed();
 }
 function setDataSource(kind){
   const cloud=kind==='cloud';
@@ -293,8 +294,8 @@ async function loadVersions(){
   }
 }
 async function saveVersion(record){
-  saveItems(items.filter(item=>item&&item.version!==record.version).concat(record));
-  return 'local';
+  const next=items.filter(item=>item&&item.version!==record.version).concat(record);
+  return saveItems(next)?'local':'failed';
 }
 
 function loadItems(){
@@ -312,8 +313,7 @@ function loadItems(){
   }
 }
 function saveItems(next){
-  items=next;
-  try{localStorage.setItem(KEY,JSON.stringify(next))}catch(error){}
+  try{localStorage.setItem(KEY,JSON.stringify(next));items=next;return true}catch(error){return false}
 }
 function isAdded(id){
   return items.some(item=>item&&item.version===id);
@@ -491,23 +491,30 @@ addBtn.addEventListener('click',async()=>{
   if(isAdded(version.id))return;
   addBtn.disabled=true;
   const record={version:version.id,title:version.title,addedAt:new Date().toISOString()};
-  await saveVersion(record);
+  const result=await saveVersion(record);
   render();
-  notify('已保存到本机；云端同步需要登录，下一版本提供');
-  announce('版本 '+version.id+' 已保存到本机；云端同步需要登录，下一版本提供');
+  if(result==='local'){
+    notify('已加入本机学习工作台；云端同步需要登录，下一版本提供');
+    announce('版本 '+version.id+' 已加入本机学习工作台；云端同步需要登录');
+  }else{
+    addBtn.disabled=false;
+    notify('保存失败：浏览器禁用了本地存储，请检查隐私模式设置');
+    announce('保存失败：浏览器本地存储不可用');
+  }
 });
 
 reviewBtn.addEventListener('click',()=>{
   const version=currentVersion();
   if(state.reviewed[version.id])return;
   state.reviewed[version.id]=true;
+  try{localStorage.setItem('lwb:reviewed:v1',JSON.stringify(state.reviewed))}catch(error){}
   render();
   notify('已将 '+version.id+' 标记为已审核');
   announce('版本 '+version.id+' 的状态已更新为已审核');
 });
 
 const themeSelect=document.getElementById('themeSelect');
-const storedTheme=localStorage.getItem('learning-demo-theme');const savedTheme=['sage','blue','rose'].includes(storedTheme)?storedTheme:'sage';
+const storedTheme=(()=>{try{return localStorage.getItem('learning-demo-theme')}catch(error){return null}})();const savedTheme=['sage','blue','rose'].includes(storedTheme)?storedTheme:'sage';
 document.documentElement.dataset.theme=savedTheme;
 themeSelect.value=savedTheme;
 themeSelect.addEventListener('change',()=>{

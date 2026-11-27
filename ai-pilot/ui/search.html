@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sage">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f4ed">
+<title>搜索资料 · 学习工作台</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/shell.css">
+<style>
+.search-hero{border:1px solid var(--line);background:var(--paper);border-radius:14px;padding:20px 22px;margin-bottom:16px;box-shadow:var(--shadow)}
+.search-hero .search-wrap{position:relative;display:flex;align-items:center}
+.search-hero .search-wrap svg{position:absolute;left:12px;width:18px;height:18px;color:var(--muted)}
+.search-hero .input{width:100%;padding-left:38px;font-size:15px;min-height:46px}
+.search-filters{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.search-filters .chip.is-active{background:var(--sage);border-color:var(--side-active-line);color:var(--green-dark)}
+.sg{margin:22px 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#92958b;font-weight:700}
+.res{border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:12px 14px;margin-bottom:8px;display:block}
+.res:hover{text-decoration:none;border-color:var(--side-active-line)}
+.res .k{font-size:9px;color:var(--rust);border:1px solid var(--line);border-radius:99px;padding:1px 7px;margin-right:8px}
+.res b{font-size:13px;color:var(--ink)}
+.res p{margin:5px 0 0;font-size:12px;color:var(--muted);line-height:1.7}
+mark{background:#f3e7c8;color:inherit;border-radius:3px;padding:0 1px}
+.suggest{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.suggest button{font-size:11px;border:1px dashed var(--side-active-line);background:transparent;color:var(--green);border-radius:999px;padding:5px 11px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="side">
+  <a class="brand" href="workbench-demo.html"><span class="mark">知</span><span>学习工作台</span></a>
+  <div>
+    <div class="nav-label">学习空间</div>
+    <nav class="nav" aria-label="学习空间">
+      <a href="workbench-demo.html"><span class="ico">◷</span>今日</a>
+      <a href="library.html"><span class="ico">▤</span>课程与资料</a>
+      <a href="quiz.html"><span class="ico">◇</span>自测</a>
+      <a href="wrongbook.html"><span class="ico">↺</span>错题本</a>
+      <a href="review.html"><span class="ico">▣</span>复习单</a>
+    </nav>
+  </div>
+  <div>
+    <div class="nav-label">整理</div>
+    <nav class="nav" aria-label="整理">
+      <a href="versions-demo.html"><span class="ico">▤</span>版本管理</a>
+      <a href="search.html" class="active" aria-current="page"><span class="ico">⌕</span>搜索资料</a>
+    </nav>
+  </div>
+  <div class="side-foot">本机学习空间<br>进度自动保存 · 不用打卡</div>
+</aside>
+
+<main class="main">
+  <header class="topbar">
+    <div class="crumb">整理　/　搜索资料</div>
+    <div class="top-actions">
+      <select id="themeSelect" class="theme-select" aria-label="选择界面样式">
+        <option value="sage">书页绿</option><option value="blue">静谧蓝</option><option value="rose">暖沙粉</option>
+      </select>
+      <a class="search" href="search.html" aria-label="搜索资料">⌕　搜索资料　<small>Ctrl K</small></a>
+      <span class="avatar" aria-label="学习者">林</span>
+    </div>
+  </header>
+
+  <div class="content">
+    <div class="page-head">
+      <p class="eyebrow">Search</p>
+      <h1>搜索资料</h1>
+      <p>一次搜全站：课程知识点、自测题、错题本与页面入口。输入关键词即可，结果按类型分组。</p>
+    </div>
+
+    <section class="search-hero" aria-label="搜索">
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.2-3.2"></path></svg>
+        <input class="input" type="search" id="q" placeholder="例如：首过效应 / 桂枝汤 / 心尖搏动" aria-label="搜索资料" autocomplete="off">
+      </div>
+      <div class="search-filters" id="kinds" role="group" aria-label="按类型筛选">
+        <button class="chip is-active" type="button" data-kind="all">全部</button>
+        <button class="chip" type="button" data-kind="课程">课程知识点</button>
+        <button class="chip" type="button" data-kind="自测题">自测题</button>
+        <button class="chip" type="button" data-kind="错题">错题</button>
+        <button class="chip" type="button" data-kind="页面">页面</button>
+      </div>
+    </section>
+
+    <div class="list-meta"><span id="count">输入关键词开始搜索</span><span class="muted" id="hint"></span></div>
+    <div id="results"></div>
+    <div class="empty" id="empty" hidden>
+      <strong id="emptyTitle">没有匹配结果</strong>
+      <span id="emptyText">换个关键词试试，或从下面的常用词开始。</span>
+      <div class="suggest" id="suggest"></div>
+    </div>
+  </div>
+</main>
+</div>
+
+<nav class="mobile-nav" aria-label="主导航">
+  <a href="workbench-demo.html"><span class="ico">◷</span>今日</a>
+  <a href="library.html"><span class="ico">▤</span>课程</a>
+  <a href="quiz.html"><span class="ico">◇</span>自测</a>
+  <a href="search.html" class="active"><span class="ico">⌕</span>搜索</a>
+</nav>
+
+<script src="assets/data.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/theme.js"></script>
+<script>
+(function () {
+  'use strict';
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  };
+  var store = window.WB_STORE;
+  var subjects = window.WB_DATA.subjects;
+  var input = document.getElementById('q');
+  var resultsEl = document.getElementById('results');
+  var emptyEl = document.getElementById('empty');
+  var countEl = document.getElementById('count');
+  var hintEl = document.getElementById('hint');
+  var params = new URLSearchParams(location.search);
+  var state = { q: params.get('q') || '', kind: 'all' };
+  input.value = state.q;
+
+  var PAGES = [
+    { kind: '页面', title: '今日', desc: '继续上次、学习节奏与已加入的版本', href: 'workbench-demo.html', text: '今日 工作台 继续上次 学习节奏' },
+    { kind: '页面', title: '课程与资料', desc: '三门课的结构化知识点', href: 'library.html', text: '课程 资料 知识点 章节' },
+    { kind: '页面', title: '自测', desc: '逐题作答并即时判分', href: 'quiz.html', text: '自测 答题 判分 正确率' },
+    { kind: '页面', title: '错题本', desc: '答错题自动汇总', href: 'wrongbook.html', text: '错题 错题本 复习' },
+    { kind: '页面', title: '复习单', desc: '按章节打印复习单', href: 'review.html', text: '复习单 打印 章节' },
+    { kind: '页面', title: '版本管理', desc: '版本预览、差异与审核', href: 'versions-demo.html', text: '版本 管理 审核 差异' },
+    { kind: '页面', title: '学习助手', desc: '把材料整理成复习内容', href: 'assistant-demo.html', text: '助手 生成 整理 模型' }
+  ];
+
+  function mark(text, needle, limit) {
+    var s = String(text || '');
+    if (limit && s.length > limit) s = s.slice(0, limit) + '…';
+    if (!needle) return esc(s);
+    var lower = s.toLowerCase();
+    var at = lower.indexOf(needle);
+    if (at < 0) return esc(s);
+    return esc(s.slice(0, at)) + '<mark>' + esc(s.slice(at, at + needle.length)) + '</mark>' + esc(s.slice(at + needle.length));
+  }
+
+  function collect() {
+    var items = [];
+    subjects.forEach(function (subject) {
+      subject.chapters.forEach(function (chapter) {
+        var body = chapter.points.map(function (p) { return p.t + '：' + p.d; }).join(' ');
+        items.push({
+          kind: '课程', subject: subject.name, title: subject.name + ' · ' + chapter.name,
+          desc: chapter.points[0] ? chapter.points[0].t + '：' + chapter.points[0].d : '',
+          href: 'library.html?subject=' + encodeURIComponent(subject.id) + '&chapter=' + encodeURIComponent(chapter.name),
+          text: subject.name + ' ' + chapter.name + ' ' + body
+        });
+      });
+      store.questionsOf(subject.id).forEach(function (q) {
+        items.push({
+          kind: '自测题', subject: subject.name, title: q.chapter + ' · ' + q.stem,
+          desc: '答案：' + q.options[q.answer] + '　·　' + q.explain,
+          href: 'quiz.html?subject=' + encodeURIComponent(subject.id) + '&q=' + encodeURIComponent(q.id),
+          text: subject.name + ' ' + q.chapter + ' ' + q.stem + ' ' + q.options.join(' ') + ' ' + q.explain
+        });
+      });
+    });
+    store.wrongList(null).forEach(function (row) {
+      items.push({
+        kind: '错题', subject: row.subjectName, title: row.subjectName + ' · ' + row.question.chapter + ' · ' + row.question.stem,
+        desc: '错误 ' + row.times + ' 次　·　正确答案：' + row.question.options[row.question.answer],
+        href: 'wrongbook.html?q=' + encodeURIComponent(row.question.chapter),
+        text: row.subjectName + ' ' + row.question.chapter + ' ' + row.question.stem + ' ' + row.question.explain
+      });
+    });
+    PAGES.forEach(function (p) {
+      items.push({ kind: p.kind, title: p.title, desc: p.desc, href: p.href, text: p.title + ' ' + p.desc + ' ' + p.text });
+    });
+    return items;
+  }
+
+  var ALL = collect();
+  var SUGGEST = ['首过效应', '桂枝汤', '心尖搏动', '氨基糖苷', '少阳病', '心电图'];
+
+  function render() {
+    var needle = state.q.trim().toLowerCase();
+    var pool = ALL.filter(function (it) { return state.kind === 'all' || it.kind === state.kind; });
+    var rows = needle ? pool.filter(function (it) { return it.text.toLowerCase().indexOf(needle) > -1; }) : [];
+    countEl.textContent = needle ? '找到 ' + rows.length + ' 条结果' : '输入关键词开始搜索';
+    hintEl.textContent = needle ? '按「' + state.q.trim() + '」匹配' : '支持课程、题目、错题与页面';
+    emptyEl.hidden = rows.length > 0;
+    document.getElementById('emptyTitle').textContent = needle ? '没有匹配结果' : '从常用词开始';
+    document.getElementById('emptyText').textContent = needle ? '换个关键词，或切换上方的类型筛选。' : '点下面的词快速搜索，也可以直接输入。';
+    document.getElementById('suggest').innerHTML = SUGGEST.map(function (s) { return '<button type="button" data-q="' + esc(s) + '">' + esc(s) + '</button>'; }).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('#suggest [data-q]'), function (btn) {
+      btn.addEventListener('click', function () {
+        state.q = btn.getAttribute('data-q');
+        input.value = state.q;
+        render();
+      });
+    });
+
+    if (!needle) { resultsEl.innerHTML = ''; return; }
+    var groups = {};
+    rows.forEach(function (it) { (groups[it.kind] = groups[it.kind] || []).push(it); });
+    var order = ['课程', '自测题', '错题', '页面'];
+    resultsEl.innerHTML = order.filter(function (k) { return groups[k]; }).map(function (kind) {
+      return '<div class="sg">' + esc(kind) + ' · ' + groups[kind].length + '</div>' + groups[kind].map(function (it) {
+        return '<a class="res" href="' + it.href + '"><span class="k">' + esc(kind) + '</span><b>' + mark(it.title, needle, 60) + '</b>' +
+          '<p>' + mark(it.desc, needle, 90) + '</p></a>';
+      }).join('');
+    }).join('');
+  }
+
+  input.addEventListener('input', function () { state.q = input.value; render(); });
+  Array.prototype.forEach.call(document.querySelectorAll('#kinds [data-kind]'), function (btn) {
+    btn.addEventListener('click', function () {
+      state.kind = btn.getAttribute('data-kind');
+      Array.prototype.forEach.call(document.querySelectorAll('#kinds .chip'), function (b) {
+        b.classList.toggle('is-active', b === btn);
+      });
+      render();
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') {
+      e.preventDefault();
+      input.focus();
+      input.select();
+    }
+  });
+  if (state.q) input.focus();
+  render();
+})();
+</script>
+</body>
+</html>

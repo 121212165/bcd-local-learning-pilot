@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sage">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f4ed">
+<title>自测 · 学习工作台</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/shell.css">
+<style>
+.quiz-scope{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px;font-size:11px;color:var(--muted)}
+.quiz-scope a{color:var(--green);border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+.quiz-scope a:hover{text-decoration:none;border-color:var(--side-active-line)}
+.q-stem{font-size:16px;line-height:1.75;margin:14px 0 16px;font-weight:600}
+.panel{border:1px solid var(--line);background:var(--paper);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow)}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="side">
+  <a class="brand" href="workbench-demo.html"><span class="mark">知</span><span>学习工作台</span></a>
+  <div>
+    <div class="nav-label">学习空间</div>
+    <nav class="nav" aria-label="学习空间">
+      <a href="workbench-demo.html"><span class="ico">◷</span>今日</a>
+      <a href="library.html"><span class="ico">▤</span>课程与资料</a>
+      <a href="quiz.html" class="active" aria-current="page"><span class="ico">◇</span>自测</a>
+      <a href="wrongbook.html"><span class="ico">↺</span>错题本</a>
+      <a href="review.html"><span class="ico">▣</span>复习单</a>
+    </nav>
+  </div>
+  <div>
+    <div class="nav-label">整理</div>
+    <nav class="nav" aria-label="整理">
+      <a href="versions-demo.html"><span class="ico">▤</span>版本管理</a>
+      <a href="search.html"><span class="ico">⌕</span>搜索资料</a>
+    </nav>
+  </div>
+  <div class="side-foot">本机学习空间<br>进度自动保存 · 不用打卡</div>
+</aside>
+
+<main class="main">
+  <header class="topbar">
+    <div class="crumb">学习空间　/　自测</div>
+    <div class="top-actions">
+      <select id="themeSelect" class="theme-select" aria-label="选择界面样式">
+        <option value="sage">书页绿</option><option value="blue">静谧蓝</option><option value="rose">暖沙粉</option>
+      </select>
+      <a class="search" href="search.html" aria-label="搜索资料">⌕　搜索资料　<small>Ctrl K</small></a>
+      <span class="avatar" aria-label="学习者">林</span>
+    </div>
+  </header>
+
+  <div class="content">
+    <div class="page-head">
+      <p class="eyebrow">Quiz</p>
+      <h1>自测</h1>
+      <p>选一科逐题作答，选完立即判分并给解析；答错的题会自动进入错题本，刷新后进度仍在。</p>
+    </div>
+
+    <div class="tabs" id="tabs" role="tablist" aria-label="选择科目"></div>
+    <div class="quiz-scope" id="scope" hidden></div>
+
+    <section class="panel" id="quizPanel">
+      <div class="quiz-head">
+        <span class="pill" id="qIndex">第 1 题</span>
+        <span class="pill pill-ghost" id="qChapter"></span>
+        <span class="score-mini" id="qScore"></span>
+      </div>
+      <div class="bar-track" role="progressbar" aria-label="本组进度"><span id="qBar"></span></div>
+      <h2 class="q-stem" id="qStem"></h2>
+      <div class="options" id="qOptions"></div>
+      <div class="feedback" id="qFeedback" hidden></div>
+      <div class="quiz-foot">
+        <button class="btn" type="button" id="prevBtn">上一题</button>
+        <button class="btn btn-primary" type="button" id="nextBtn">下一题</button>
+        <span class="hint">按 1–4 选答案，← → 换题</span>
+      </div>
+    </section>
+
+    <section class="panel" id="resultPanel" hidden>
+      <div>
+        <h2 id="resultTitle">本组完成</h2>
+        <p class="muted small" id="resultSub"></p>
+      </div>
+      <div class="result-nums">
+        <div class="ok"><span id="rRight">0</span><small>答对</small></div>
+        <div class="bad"><span id="rWrong">0</span><small>答错</small></div>
+        <div><span id="rAcc">0%</span><small>正确率</small></div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" type="button" id="againBtn">重做本组</button>
+        <a class="btn" id="toWrong" href="wrongbook.html">看错题本</a>
+        <a class="btn btn-ghost" href="review.html">生成复习单</a>
+      </div>
+    </section>
+  </div>
+</main>
+</div>
+
+<nav class="mobile-nav" aria-label="主导航">
+  <a href="workbench-demo.html"><span class="ico">◷</span>今日</a>
+  <a href="library.html"><span class="ico">▤</span>课程</a>
+  <a href="quiz.html" class="active"><span class="ico">◇</span>自测</a>
+  <a href="wrongbook.html"><span class="ico">↺</span>错题</a>
+</nav>
+
+<script src="assets/data.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/theme.js"></script>
+<script>
+(function () {
+  'use strict';
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  };
+  var store = window.WB_STORE;
+  var subjects = window.WB_DATA.subjects;
+  var params = new URLSearchParams(location.search);
+  var subjectId = params.get('subject');
+  if (!store.subjectById(subjectId)) subjectId = subjects[0].id;
+  var chapterFilter = params.get('chapter') || '';
+  var allQuestions = store.questionsOf(subjectId);
+  var list = chapterFilter ? allQuestions.filter(function (q) { return q.chapter === chapterFilter; }) : allQuestions;
+  if (!list.length) { chapterFilter = ''; list = allQuestions; }
+
+  var run = {};
+  list.forEach(function (q) {
+    var a = store.answerOf(q.id);
+    if (a) run[q.id] = a.chosen;
+  });
+  var index = 0;
+  var jump = params.get('q');
+  if (jump) list.forEach(function (q, i) { if (q.id === jump) index = i; });
+
+  var LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+  var tabs = document.getElementById('tabs');
+  var quizPanel = document.getElementById('quizPanel');
+  var resultPanel = document.getElementById('resultPanel');
+  var qIndex = document.getElementById('qIndex');
+  var qChapter = document.getElementById('qChapter');
+  var qScore = document.getElementById('qScore');
+  var qBar = document.getElementById('qBar');
+  var qStem = document.getElementById('qStem');
+  var qOptions = document.getElementById('qOptions');
+  var qFeedback = document.getElementById('qFeedback');
+  var prevBtn = document.getElementById('prevBtn');
+  var nextBtn = document.getElementById('nextBtn');
+
+  function answeredCount() { return Object.keys(run).length; }
+  function rightCount() {
+    var n = 0;
+    list.forEach(function (q) { if (run[q.id] === q.answer) n++; });
+    return n;
+  }
+
+  function renderTabs() {
+    tabs.innerHTML = subjects.map(function (s) {
+      var on = s.id === subjectId ? ' is-active' : '';
+      return '<button class="tab' + on + '" type="button" role="tab" aria-selected="' + (s.id === subjectId) +
+        '" data-subject="' + s.id + '">' + esc(s.name) + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(tabs.querySelectorAll('.tab'), function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-subject');
+        if (id !== subjectId) location.href = 'quiz.html?subject=' + encodeURIComponent(id);
+      });
+    });
+  }
+
+  function renderScope() {
+    var scope = document.getElementById('scope');
+    var subject = store.subjectById(subjectId);
+    var total = store.progressOf(subjectId);
+    if (chapterFilter) {
+      scope.hidden = false;
+      scope.innerHTML = '本章：' + esc(chapterFilter) + '（' + list.length + ' 题）' +
+        '　<a href="quiz.html?subject=' + encodeURIComponent(subjectId) + '">做本科全部 ' + total.total + ' 题</a>　' +
+        '<a href="library.html?subject=' + encodeURIComponent(subjectId) + '&amp;chapter=' + encodeURIComponent(chapterFilter) + '">回课程资料</a>';
+    } else {
+      scope.hidden = false;
+      scope.innerHTML = '本科共 ' + total.total + ' 题　·　已答 ' + total.done + ' 题　·　正确率 ' + total.accuracy + '%' +
+        '　<a href="library.html?subject=' + encodeURIComponent(subjectId) + '">看课程资料</a>';
+    }
+  }
+
+  function renderQuestion(flash) {
+    var q = list[index];
+    if (!q) return;
+    var chosen = run[q.id];
+    var answered = chosen !== undefined;
+    qIndex.textContent = '第 ' + (index + 1) + ' / ' + list.length + ' 题';
+    qChapter.textContent = q.chapter;
+    qScore.textContent = '已答 ' + answeredCount() + ' · 答对 ' + rightCount();
+    qBar.style.width = (answeredCount() / list.length * 100) + '%';
+    qStem.textContent = q.stem;
+    qOptions.innerHTML = q.options.map(function (opt, i) {
+      var cls = 'option';
+      if (answered) {
+        if (i === q.answer) cls += ' is-right';
+        else if (i === chosen) cls += ' is-wrong';
+        if (flash && (i === chosen || i === q.answer)) cls += ' pop';
+      }
+      return '<button class="' + cls + '" type="button" data-i="' + i + '"' + (answered ? ' disabled' : '') +
+        ' aria-label="选项 ' + LETTERS[i] + '"><span class="idx">' + LETTERS[i] + '</span><span class="txt">' + esc(opt) + '</span></button>';
+    }).join('');
+    Array.prototype.forEach.call(qOptions.querySelectorAll('.option'), function (btn) {
+      btn.addEventListener('click', function () { choose(parseInt(btn.getAttribute('data-i'), 10)); });
+    });
+    if (answered) {
+      var ok = chosen === q.answer;
+      qFeedback.hidden = false;
+      qFeedback.className = 'feedback' + (ok ? '' : ' is-bad');
+      qFeedback.innerHTML = '<b>' + (ok ? '答对了' : '答错了') + '</b>　正确答案：' + LETTERS[q.answer] + '. ' + esc(q.options[q.answer]) +
+        '<p class="explain">' + esc(q.explain) + '</p>';
+    } else {
+      qFeedback.hidden = true;
+      qFeedback.className = 'feedback';
+      qFeedback.innerHTML = '';
+    }
+    prevBtn.disabled = index === 0;
+    nextBtn.textContent = index === list.length - 1 ? '看结果' : '下一题';
+  }
+
+  function choose(i) {
+    var q = list[index];
+    if (run[q.id] !== undefined) return;
+    run[q.id] = i;
+    store.answer(subjectId, q.id, i);
+    renderQuestion(true);
+  }
+
+  function showResult() {
+    var right = rightCount();
+    var wrong = list.length - right;
+    document.getElementById('resultTitle').textContent = store.subjectById(subjectId).name + ' · 本组完成';
+    document.getElementById('resultSub').textContent = '共 ' + list.length + ' 题，答错 ' + wrong + ' 题已自动收进错题本；可去复习单再巩固。';
+    document.getElementById('rRight').textContent = right;
+    document.getElementById('rWrong').textContent = wrong;
+    document.getElementById('rAcc').textContent = Math.round(right / list.length * 100) + '%';
+    document.getElementById('toWrong').href = 'wrongbook.html?subject=' + encodeURIComponent(subjectId);
+    quizPanel.hidden = true;
+    resultPanel.hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  prevBtn.addEventListener('click', function () {
+    if (index > 0) { index--; renderQuestion(false); }
+  });
+  nextBtn.addEventListener('click', function () {
+    var q = list[index];
+    if (run[q.id] === undefined) {
+      qFeedback.hidden = false;
+      qFeedback.className = 'feedback is-bad';
+      qFeedback.innerHTML = '<b>还没有作答</b>　先选一个选项，再进入下一题。';
+      return;
+    }
+    if (index < list.length - 1) { index++; renderQuestion(false); }
+    else showResult();
+  });
+  document.getElementById('againBtn').addEventListener('click', function () {
+    run = {};
+    index = 0;
+    resultPanel.hidden = true;
+    quizPanel.hidden = false;
+    renderQuestion(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (quizPanel.hidden) return;
+    var tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    var key = e.key;
+    if (/^[1-9]$/.test(key)) {
+      var i = Number(key) - 1;
+      if (i < list[index].options.length) { e.preventDefault(); choose(i); }
+    } else if (/^[a-fA-F]$/.test(key)) {
+      var j = key.toUpperCase().charCodeAt(0) - 65;
+      if (j < list[index].options.length) { e.preventDefault(); choose(j); }
+    } else if (key === 'ArrowRight') {
+      if (!nextBtn.disabled && run[list[index].id] !== undefined) nextBtn.click();
+    } else if (key === 'ArrowLeft') {
+      if (!prevBtn.disabled) prevBtn.click();
+    }
+  });
+
+  renderTabs();
+  renderScope();
+  renderQuestion(false);
+})();
+</script>
+</body>
+</html>

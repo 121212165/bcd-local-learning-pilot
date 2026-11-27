@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sage">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f4ed">
+<title>复习单 · 学习工作台</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/shell.css">
+<style>
+.pv-subj{font-size:14pt;margin:0 0 8pt;border-left:3pt solid #000;padding-left:6pt}
+.pv-chapter{font-size:10pt;color:#333;margin:10pt 0 4pt}
+.pv-q{break-inside:avoid;margin-bottom:10pt}
+.print-name{font-size:9pt;margin:0 0 10pt;color:#333}
+.print-page{break-inside:auto}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="side">
+  <a class="brand" href="workbench-demo.html"><span class="mark">知</span><span>学习工作台</span></a>
+  <div>
+    <div class="nav-label">学习空间</div>
+    <nav class="nav" aria-label="学习空间">
+      <a href="workbench-demo.html"><span class="ico">◷</span>今日</a>
+      <a href="library.html"><span class="ico">▤</span>课程与资料</a>
+      <a href="quiz.html"><span class="ico">◇</span>自测</a>
+      <a href="wrongbook.html"><span class="ico">↺</span>错题本</a>
+      <a href="review.html" class="active" aria-current="page"><span class="ico">▣</span>复习单</a>
+    </nav>
+  </div>
+  <div>
+    <div class="nav-label">整理</div>
+    <nav class="nav" aria-label="整理">
+      <a href="versions-demo.html"><span class="ico">▤</span>版本管理</a>
+      <a href="search.html"><span class="ico">⌕</span>搜索资料</a>
+    </nav>
+  </div>
+  <div class="side-foot">本机学习空间<br>进度自动保存 · 不用打卡</div>
+</aside>
+
+<main class="main">
+  <header class="topbar">
+    <div class="crumb">学习空间　/　复习单</div>
+    <div class="top-actions">
+      <select id="themeSelect" class="theme-select" aria-label="选择界面样式">
+        <option value="sage">书页绿</option><option value="blue">静谧蓝</option><option value="rose">暖沙粉</option>
+      </select>
+      <a class="search" href="search.html" aria-label="搜索资料">⌕　搜索资料　<small>Ctrl K</small></a>
+      <span class="avatar" aria-label="学习者">林</span>
+    </div>
+  </header>
+
+  <div class="content">
+    <div class="page-head no-print">
+      <p class="eyebrow">Review sheet</p>
+      <h1>复习单</h1>
+      <p>错题按科目和章节排好，点章节可折叠。遮住答案重做一遍，会了就勾掉；需要纸质版直接打印，页眉页码会自动排好。</p>
+    </div>
+
+    <div class="review-toolbar no-print">
+      <label class="check"><input type="checkbox" id="withExplain" checked> 显示解析</label>
+      <button class="btn btn-sm" type="button" id="toggleAll">全部收起</button>
+      <button class="btn btn-primary" type="button" id="printBtn">打印复习单</button>
+    </div>
+
+    <div class="review-paper screen-doc" id="paper"></div>
+    <div class="print-doc" id="printDoc" aria-hidden="true"></div>
+  </div>
+</main>
+</div>
+
+<nav class="mobile-nav" aria-label="主导航">
+  <a href="workbench-demo.html"><span class="ico">◷</span>今日</a>
+  <a href="library.html"><span class="ico">▤</span>课程</a>
+  <a href="quiz.html"><span class="ico">◇</span>自测</a>
+  <a href="review.html" class="active"><span class="ico">▣</span>复习</a>
+</nav>
+
+<script src="assets/data.js"></script>
+<script src="assets/store.js"></script>
+<script src="assets/theme.js"></script>
+<script>
+(function () {
+  'use strict';
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  };
+  var store = window.WB_STORE;
+  var LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+  var paper = document.getElementById('paper');
+  var printDoc = document.getElementById('printDoc');
+  var withExplain = document.getElementById('withExplain');
+  var printBtn = document.getElementById('printBtn');
+  var toggleAll = document.getElementById('toggleAll');
+  var allOpen = true;
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function today() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  function stamp() {
+    var d = new Date();
+    return today() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function bySubject(groups) {
+    var out = [];
+    var index = {};
+    groups.forEach(function (g) {
+      if (!index[g.subject]) {
+        index[g.subject] = { subject: g.subject, name: g.subjectName, chapters: [] };
+        out.push(index[g.subject]);
+      }
+      index[g.subject].chapters.push(g);
+    });
+    return out;
+  }
+  function qHtml(row) {
+    var q = row.question;
+    return '<li class="review-q">' +
+      '<p class="rq-stem">' + esc(q.stem) + '</p>' +
+      '<p class="rq-ans">答案：' + LETTERS[q.answer] + '. ' + esc(q.options[q.answer]) + '</p>' +
+      '<p class="rq-exp' + (withExplain.checked ? '' : ' hidden') + '">解析：' + esc(q.explain) + '</p>' +
+      '<label class="master"><input type="checkbox" data-master="' + esc(row.qid) + '"> 已掌握，移出错题本</label>' +
+    '</li>';
+  }
+  function chapterHtml(group) {
+    return '<div class="rv-block"><h4>' + esc(group.chapter) + '</h4><ol>' +
+      group.items.map(qHtml).join('') + '</ol></div>';
+  }
+
+  function render() {
+    var groups = store.reviewGroups();
+    var total = groups.reduce(function (n, g) { return n + g.items.length; }, 0);
+    if (!total) {
+      paper.innerHTML = '<div class="empty"><strong>复习单还是空的</strong>答错题之后，这里会按科目和章节自动排好。' +
+        '<div class="actions"><a class="btn" href="quiz.html">去自测</a></div></div>';
+      printBtn.disabled = true;
+      toggleAll.disabled = true;
+      printDoc.innerHTML = '';
+      return;
+    }
+    printBtn.disabled = false;
+    toggleAll.disabled = false;
+    var subjects = bySubject(groups);
+    var html = '<div class="paper-head"><h1>复习单</h1><p class="muted small">生成时间：' + stamp() + ' · 共 ' + total + ' 道错题 · 建议遮住答案重做一遍</p></div>';
+    subjects.forEach(function (s) {
+      var count = s.chapters.reduce(function (n, g) { return n + g.items.length; }, 0);
+      html += '<details class="rv-group" ' + (allOpen ? 'open' : '') + '>' +
+        '<summary><span class="subj-bar ' + esc(s.subject) + '" style="width:3px;height:14px;border-radius:2px"></span>' +
+        esc(s.name) + '<span class="count">' + count + ' 题</span></summary>' +
+        '<div class="rv-body">' + s.chapters.map(chapterHtml).join('') + '</div></details>';
+    });
+    paper.innerHTML = html;
+    buildPrint(subjects, total);
+  }
+
+  function buildPrint(subjects, total) {
+    var CAP = 700;
+    var pages = [];
+    var page = { blocks: [], height: 0 };
+    function push(html, h) {
+      if (page.height + h > CAP && page.blocks.length) {
+        pages.push(page);
+        page = { blocks: [], height: 0 };
+      }
+      page.blocks.push(html);
+      page.height += h;
+    }
+    subjects.forEach(function (s) {
+      push('<h3 class="pv-subj">' + esc(s.name) + '</h3>', 34);
+      s.chapters.forEach(function (g) {
+        push('<h4 class="pv-chapter">' + esc(g.chapter) + '</h4>', 26);
+        g.items.forEach(function (row) {
+          var q = row.question;
+          var h = 26 + Math.ceil(q.stem.length / 30) * 21 + Math.ceil(q.options[q.answer].length / 30) * 21 +
+            (withExplain.checked ? Math.ceil(q.explain.length / 34) * 19 + 8 : 0);
+          push('<div class="pv-q"><p class="rq-stem">' + esc(q.stem) + '</p><p class="rq-ans">答案：' +
+            LETTERS[q.answer] + '. ' + esc(q.options[q.answer]) + '</p>' +
+            (withExplain.checked ? '<p class="rq-exp">解析：' + esc(q.explain) + '</p>' : '') + '</div>', h + 10);
+        });
+      });
+    });
+    if (page.blocks.length) pages.push(page);
+    var totalPages = pages.length;
+    printDoc.innerHTML = pages.map(function (p, i) {
+      return '<section class="print-page"><div class="print-page-head"><span>学习工作台 · 复习单 · 共 ' + total + ' 题</span><span>' + today() + '</span></div>' +
+        '<p class="print-name">姓名：____________　日期：____________　完成情况：____________</p>' + p.blocks.join('') +
+        '<div class="print-page-foot">第 ' + (i + 1) + ' / ' + totalPages + ' 页</div></section>';
+    }).join('');
+  }
+
+  withExplain.addEventListener('change', render);
+  toggleAll.addEventListener('click', function () {
+    allOpen = !allOpen;
+    Array.prototype.forEach.call(paper.querySelectorAll('.rv-group'), function (d) { d.open = allOpen; });
+    toggleAll.textContent = allOpen ? '全部收起' : '全部展开';
+  });
+  paper.addEventListener('change', function (e) {
+    var box = e.target.closest('[data-master]');
+    if (!box || !box.checked) return;
+    store.master(box.getAttribute('data-master'));
+    render();
+  });
+  printBtn.addEventListener('click', function () { window.print(); });
+
+  render();
+})();
+</script>
+</body>
+</html>

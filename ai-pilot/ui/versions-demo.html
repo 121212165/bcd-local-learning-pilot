@@ -98,14 +98,14 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
   <div class="top-right">
     <label for="themeSelect">主题</label>
     <select id="themeSelect" aria-label="选择主题"><option value="sage">书页绿</option><option value="blue">静谧蓝</option><option value="rose">暖沙粉</option></select>
-    <span class="local">本地合成 DEMO</span>
+    <span class="local" id="dataSource">正在读取云端…</span>
   </div>
 </header>
 
 <aside class="left" aria-label="版本列表区">
   <div>
     <div class="smallcap">版本列表</div>
-    <nav class="version-list" aria-label="版本列表">
+    <nav class="version-list" id="versionList" aria-label="版本列表">
       <button class="version-item active" data-version="v4" aria-pressed="true">
         <span class="v-line"><b class="v-no">v4</b><span class="now">当前</span></span>
         <span class="v-title">药物代谢 · 定稿候选</span>
@@ -128,7 +128,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
       </button>
     </nav>
   </div>
-  <div class="left-foot">共 4 个版本<br>示例内容 · 仅存本机</div>
+  <div class="left-foot" id="listFoot">共 4 个版本<br>正在读取云端…</div>
 </aside>
 
 <main class="center">
@@ -152,7 +152,9 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
     <h2>需要核对</h2>
     <p id="secCheck">定稿候选已合并影响因素，但具体药物举例与生物利用度换算仍留待人工补充；引用页码待核对。</p>
   </section>
-  <p class="hint">切换左侧版本后，本页正文、元信息与右侧状态会同时更新。所有文字均为页面内写死的合成示例。</p>
+  <p class="hint">切换左侧版本后，本页正文、元信息与右侧状态会同时更新。</p>
+  <p class="hint" id="sourceHint">数据来源：正在读取云端 Supabase…</p>
+  <p class="hint">匿名用户只能读取；写入需要登录，新增条目当前仅保存到本机。</p>
 </main>
 
 <aside class="right" aria-label="差异与操作区">
@@ -178,16 +180,16 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
     <h2 id="unimplTitle">本 DEMO 未实现</h2>
     <p class="unimpl-note">以下部分刻意没有实现，页面行为仅用于演示交互流程。</p>
     <ul class="unimpl-list">
-      <li><span class="tag">未实现</span><span><b>真实模型生成</b>：当前 4 个版本的内容都是页面内写死的合成示例，没有调用任何模型。</span></li>
-      <li><span class="tag">未实现</span><span><b>版本持久化到数据库 / 服务端</b>：版本与正文只存在于页面内存中，刷新后会回到默认示例。</span></li>
+      <li><span class="tag">未实现</span><span><b>真实模型生成</b>：本地 4 个示例版本的内容是页面内写死的合成文本；云端记录为只读拉取，同样没有调用任何模型。</span></li>
+      <li><span class="tag">未实现</span><span><b>版本持久化到数据库 / 服务端</b>：云端只提供匿名读取，页面写入仍只落在本机 localStorage，不会提交到数据库。</span></li>
       <li><span class="tag">未实现</span><span><b>加入学习工作台的落库与跨设备同步</b>：只写入本机 localStorage 的 learning-workbench-items，不会提交到后台，也不会同步到其他设备。</span></li>
       <li><span class="tag">未实现</span><span><b>真实差异算法</b>：差异区显示的是预置的示例文本，没有对两个版本的正文做真实的文本比对。</span></li>
-      <li><span class="tag">未实现</span><span><b>用户身份与权限</b>：没有登录、角色与权限控制，任何打开页面的人都能执行全部操作。</span></li>
+      <li><span class="tag">未实现</span><span><b>用户身份与权限</b>：没有登录与角色控制；匿名用户只能读取云端，写入需要登录（下一版本提供）。</span></li>
     </ul>
   </section>
 </aside>
 
-<footer class="foot"><span>数据仅存本机浏览器，不发送到任何服务。</span><span>版本管理 · 本地合成 DEMO</span></footer>
+<footer class="foot"><span>匿名用户只能读取云端版本；写入需要登录，新增条目仅保存到本机。</span><span>版本管理 · 本地合成 DEMO</span></footer>
 </div>
 <div class="toast" id="toast"></div>
 <div class="sr" id="live" role="status" aria-live="polite"></div>
@@ -195,6 +197,9 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
 <script>
 (()=>{'use strict';
 const KEY='learning-workbench-items';
+const SUPABASE_URL='https://jgqvyupnjaktfydwrbwt.supabase.co';
+const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpncXZ5dXBuamFrdGZ5ZHdyYnd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3ODIxMTMsImV4cCI6MjExMTM1ODExM30.XT2OMKCgAzQj8X_fjJaUXrB9m8jWDXpRU8B0lPZN2mc';
+const SUPABASE_VERSIONS_URL=SUPABASE_URL+'/rest/v1/versions?select=version,title,body,created_at&order=id.desc';
 const versions=[
   {id:'v4',title:'药物代谢 · 定稿候选',time:'今天 14:36',snapshot:'输入快照 #a3（讲义第 3 章 + 核对意见）',status:'待审核',
    def:'药物代谢（生物转化）是机体将药物转变为极性更高、更易排泄的代谢物的过程，肝脏是主要场所，肠道、肺与肾参与少量转化；代谢既可灭活药物，也可能生成活性代谢物。',
@@ -220,7 +225,63 @@ const versions=[
 const state={current:'v4',diffOpen:false,reviewed:{}};
 let items=[];
 
+async function fetchCloudVersions(){
+  try{
+    const response=await fetch(SUPABASE_VERSIONS_URL,{
+      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY,'Accept':'application/json'}
+    });
+    if(!response.ok)throw new Error('supabase_unavailable');
+    const rows=await response.json();
+    return Array.isArray(rows)?rows:[];
+  }catch(error){
+    return [];
+  }
+}
+function formatCloudTime(value){
+  if(!value)return '时间未知';
+  const date=new Date(value);
+  if(isNaN(date.getTime()))return String(value);
+  const pad=number=>String(number).padStart(2,'0');
+  return (date.getMonth()+1)+'月'+date.getDate()+'日 '+pad(date.getHours())+':'+pad(date.getMinutes());
+}
+function applyCloudVersions(rows){
+  const mapped=rows.map((row,index)=>{
+    const id=row.version?String(row.version):'v'+(rows.length-index);
+    return {
+      id,
+      title:row.title||'云端版本 '+id,
+      time:formatCloudTime(row.created_at),
+      snapshot:'云端只读记录 · '+formatCloudTime(row.created_at),
+      status:'待审核',
+      def:row.body||'（云端记录未提供正文）',
+      first:'云端记录未提供该段落。',
+      check:'云端记录未提供该段落。',
+      diff:[]
+    };
+  });
+  versions.splice(0,versions.length,...mapped);
+  state.current=versions[0].id;
+  state.reviewed={};
+}
+function setDataSource(kind){
+  const cloud=kind==='cloud';
+  const label=cloud?'数据来自云端 Supabase':'本地数据 · 云端为空或不可达';
+  document.getElementById('dataSource').textContent=label;
+  document.getElementById('listFoot').replaceChildren('共 '+versions.length+' 个版本',document.createElement('br'),label);
+  document.getElementById('sourceHint').textContent=cloud
+    ?'数据来源：云端 Supabase（匿名只读，写入需要登录）'
+    :'数据来源：本机 localStorage（云端为空或不可达）';
+}
+
 async function loadVersions(){
+  const cloud=await fetchCloudVersions();
+  if(cloud.length){
+    applyCloudVersions(cloud);
+    setDataSource('cloud');
+    renderList();
+    return loadItems();
+  }
+  setDataSource('local');
   try{
     const response=await fetch('/api/versions',{headers:{'Accept':'application/json'}});
     if(!response.ok)throw new Error('api_unavailable');
@@ -232,18 +293,8 @@ async function loadVersions(){
   }
 }
 async function saveVersion(record){
-  try{
-    const response=await fetch('/api/versions',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','Accept':'application/json'},
-      body:JSON.stringify({version:record.version,title:record.title,body:currentVersion().def})
-    });
-    if(!response.ok)throw new Error('api_unavailable');
-    return 'api';
-  }catch(error){
-    saveItems(items.filter(item=>item&&item.version!==record.version).concat(record));
-    return 'local';
-  }
+  saveItems(items.filter(item=>item&&item.version!==record.version).concat(record));
+  return 'local';
 }
 
 function loadItems(){
@@ -333,6 +384,51 @@ function renderDiff(){
   });
 }
 
+function renderList(){
+  const list=document.getElementById('versionList');
+  list.replaceChildren();
+  versions.forEach((version,index)=>{
+    const button=document.createElement('button');
+    const active=version.id===state.current;
+    button.className='version-item'+(active?' active':'');
+    button.dataset.version=version.id;
+    button.setAttribute('aria-pressed',String(active));
+
+    const line=document.createElement('span');
+    line.className='v-line';
+    const no=document.createElement('b');
+    no.className='v-no';
+    no.textContent=version.id;
+    line.append(no);
+    if(index===0){
+      const now=document.createElement('span');
+      now.className='now';
+      now.textContent='当前';
+      line.append(now);
+    }
+
+    const title=document.createElement('span');
+    title.className='v-title';
+    title.textContent=version.title;
+
+    const sub=document.createElement('span');
+    sub.className='v-sub';
+    const badgeStatus=displayStatus(version);
+    const badge=document.createElement('span');
+    badge.className='v-status';
+    badge.dataset.status='';
+    badge.dataset.state=badgeStatus;
+    badge.textContent=badgeStatus;
+    const time=document.createElement('time');
+    time.textContent=version.time;
+    sub.append(badge,time);
+
+    button.append(line,title,sub);
+    button.addEventListener('click',()=>selectVersion(version.id));
+    list.append(button);
+  });
+}
+
 function render(){
   const version=currentVersion();
   document.getElementById('previewTitle').textContent=version.title;
@@ -346,16 +442,7 @@ function render(){
   chip.textContent=status;
   chip.dataset.state=status;
 
-  document.querySelectorAll('.version-item').forEach(button=>{
-    const data=versions.find(item=>item.id===button.dataset.version);
-    const active=button.dataset.version===state.current;
-    button.classList.toggle('active',active);
-    button.setAttribute('aria-pressed',String(active));
-    const badge=button.querySelector('[data-status]');
-    const badgeStatus=displayStatus(data);
-    badge.textContent=badgeStatus;
-    badge.dataset.state=badgeStatus;
-  });
+  renderList();
 
   const added=isAdded(version.id);
   addBtn.disabled=added;
@@ -379,10 +466,6 @@ function selectVersion(id){
   const version=currentVersion();
   announce('已切换到版本 '+version.id+'：'+version.title);
 }
-
-document.querySelectorAll('.version-item').forEach(button=>{
-  button.addEventListener('click',()=>selectVersion(button.dataset.version));
-});
 
 compareBtn.addEventListener('click',()=>{
   state.diffOpen=!state.diffOpen;
@@ -408,11 +491,10 @@ addBtn.addEventListener('click',async()=>{
   if(isAdded(version.id))return;
   addBtn.disabled=true;
   const record={version:version.id,title:version.title,addedAt:new Date().toISOString()};
-  const source=await saveVersion(record);
-  if(source==='api')items=items.filter(item=>item&&item.version!==version.id).concat(record);
+  await saveVersion(record);
   render();
-  notify('已将 '+version.id+' 加入学习工作台');
-  announce('版本 '+version.id+' 已加入学习工作台，可在学习工作台中查看');
+  notify('已保存到本机；云端同步需要登录，下一版本提供');
+  announce('版本 '+version.id+' 已保存到本机；云端同步需要登录，下一版本提供');
 });
 
 reviewBtn.addEventListener('click',()=>{
@@ -435,6 +517,7 @@ themeSelect.addEventListener('change',()=>{
 });
 new MutationObserver(()=>{const want=themeSelect.value;if(document.documentElement.dataset.theme!==want)document.documentElement.dataset.theme=want}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
+renderList();
 loadVersions().then(list=>{items=list;render()});
 })();
 </script>

@@ -369,7 +369,15 @@ def test_confirm_requires_token_before_provider_call(self):
 
 ### Task D1: 后端可达性改造
 
-状态：**暂缓**（2026-11-27 决策：本版后端不上线）。恢复时的既定方向见文末“未决决策”第 5 条：绑定地址可配置、Supabase 邮箱登录、Supabase 云托管存储、HTTPS，四项齐备才发布。
+状态：**进行中**（2026-11-28 决策改为静态页直连 Supabase 云，不重写 Node 后端）。
+
+四项要求对应落地方式：
+1. 可达性：不再需要绑定地址，改为浏览器直连 Supabase REST
+2. 鉴权：Supabase Auth 邮箱登录（云端需配 SMTP）
+3. 存储：Supabase 云项目，`versions` 表 + RLS（登录用户可读写自己的行）
+4. HTTPS：Supabase 与静态站均为 https
+
+阻塞项：云项目需要 `supabase login` 与 `supabase link`，必须由账号持有人完成；anon key 会随页面对外公开，这是 Supabase 既定设计。
 
 ### Task D2: 静态站同步 v4
 
@@ -387,7 +395,7 @@ def test_confirm_requires_token_before_provider_call(self):
 2. ~~学习材料是否含个人信息或患者数据~~ 已定：课程笔记，无个人信息。
 3. ~~预算上限~~ 已定：100,000 token 总量。
 4. ~~密钥存放~~ 已定：环境变量 `DEEPSEEK_API_KEY`，禁止入库、禁止贴到聊天。
-5. ~~后端托管方式与域名、认证方式、可见范围~~ 已定（2026-11-27）：本版**后端暂不上线**，线上保持纯静态演示；将来上线时用**单一访问口令**鉴权，版本数据走 **Supabase 云托管**，站点**所有人可见**。
+5. ~~后端托管方式与域名、认证方式、可见范围~~ 已定（2026-11-28）：**静态页直连 Supabase 云**，不重写 Node 后端；鉴权用 **Supabase 邮箱登录**；版本数据存 **Supabase 云托管**；站点 **所有人可见**。
 
 ## 明确不做
 

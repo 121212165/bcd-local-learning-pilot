@@ -26,6 +26,23 @@ class PageBackendFallbackTests(unittest.TestCase):
                 self.assertIn("localStorage", html)  # 无后端时必须仍可用
 
 
+class SupabaseReadTests(unittest.TestCase):
+    """版本页云端只读契约。"""
+
+    def setUp(self):
+        self.html = (UI / "versions-demo.html").read_text(encoding="utf-8")
+
+    def test_versions_page_reads_supabase(self):
+        for keyword in ("jgqvyupnjaktfydwrbwt.supabase.co", "rest/v1/versions", "apikey"):
+            with self.subTest(keyword=keyword):
+                self.assertIn(keyword, self.html)
+        self.assertIn("localStorage", self.html)  # 云端为空或不可达时回落本地
+
+    def test_versions_page_has_no_service_key(self):
+        self.assertNotIn("service_role", self.html)
+        self.assertNotIn("sb_secret_", self.html)
+
+
 class AssistantBackendWiringTests(unittest.TestCase):
     def setUp(self):
         self.html = (UI / "assistant-demo.html").read_text(encoding="utf-8")

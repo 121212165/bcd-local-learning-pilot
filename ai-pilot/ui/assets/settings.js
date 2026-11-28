@@ -31,12 +31,30 @@
     }
     persistConfig();
   }
-  async function savePersistentKey(){ return null; }
-  async function deletePersistentKey(){ return null; }
-  async function listKeyMeta(){ return null; }
+  async function savePersistentKey(){
+    if (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session()) { $('persistentKeyMeta').textContent = '请先登录后保存云端密钥'; $('loginLink').hidden = false; return; }
+    var value = $('vaultKey').value;
+    if (!value) { $('persistentKeyMeta').textContent = '请输入 API Key'; return; }
+    try { await window.WB_MODEL.saveKey($('vaultProvider').value, value); $('vaultKey').value = ''; $('persistentKeyMeta').textContent = '已加密保存；明文不会回显'; await listKeyMeta(); }
+    catch (error) { $('persistentKeyMeta').textContent = error.message; }
+  }
+  async function deletePersistentKey(){
+    if (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session()) { $('persistentKeyMeta').textContent = '请先登录后删除云端密钥'; $('loginLink').hidden = false; return; }
+    try { await window.WB_MODEL.deleteKey($('vaultProvider').value); $('persistentKeyMeta').textContent = '云端密钥已删除'; await listKeyMeta(); }
+    catch (error) { $('persistentKeyMeta').textContent = error.message; }
+  }
+  async function listKeyMeta(){
+    if (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session()) { $('persistentKeyMeta').textContent = '请先登录以查看云端密钥'; return; }
+    try { var result = await window.WB_MODEL.listKeys(); var rows = Array.isArray(result) ? result : (result.keys || []); $('persistentKeyMeta').textContent = rows.map(function(row){ return row.provider + ' · ••••' + row.last4 + ' · ' + row.updated_at; }).join('；') || '尚未配置云端密钥'; }
+    catch (error) { $('persistentKeyMeta').textContent = error.message; }
+  }
   window.savePersistentKey = savePersistentKey;
   window.deletePersistentKey = deletePersistentKey;
   window.listKeyMeta = listKeyMeta;
+  $('persistentKeyButton').addEventListener('click', savePersistentKey);
+  $('deletePersistentKey').addEventListener('click', deletePersistentKey);
+  $('vaultProvider').addEventListener('change', listKeyMeta);
+  listKeyMeta();
   $('provider').addEventListener('change', updateProvider);
   $('modelName').addEventListener('change', persistConfig);
   $('baseUrl').addEventListener('change', persistConfig);

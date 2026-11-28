@@ -58,7 +58,7 @@ class AssistantBackendWiringTests(unittest.TestCase):
         self.assertIn('id="providerSelect"', self.html)
         self.assertIn("callable", self.html)          # 不可调用项据 callable 置灰
         self.assertIn("合成模式", self.html)          # 默认合成模式的选项文案
-        self.assertIn("将真实调用", self.html)
+        self.assertIn("安全代理调用", self.html)
         self.assertIn("仅本地合成", self.html)
 
     def test_page_is_two_step_without_auto_send(self):
@@ -114,62 +114,37 @@ def _provider_options(html):
 
 
 class ByokPageTests(unittest.TestCase):
-    """BYOK（访客自带 Key 直连）契约。"""
+    """前端仅通过安全代理访问真实供应商。"""
 
     def setUp(self):
         self.html = (UI / "assistant-demo.html").read_text(encoding="utf-8") + (UI / "assets/assistant.js").read_text(encoding="utf-8")
         self.settings = (UI / "settings.html").read_text(encoding="utf-8") + (UI / "assets/settings.js").read_text(encoding="utf-8")
 
-    def test_byok_key_is_session_only_in_assistant_memory(self):
-        self.assertIn('id="byokKey"', self.html)
-        self.assertIn('type="password"', self.html)
-        self.assertIn("sessionByokKey", self.html)
-        self.assertNotIn("localStorage.setItem(BYOK_STORAGE", self.html)
-        self.assertNotIn("WB_SETTINGS", self.html)
-        self.assertNotIn("document.cookie", self.html)
-        self.assertNotIn("localStorage.setItem(BYOK_STORAGE", self.html)
-        self.assertNotIn("console.", self.html)
-        self.assertNotIn("lwb-byok-key", self.html)
-        self.assertNotIn("sessionStorage", self.html)
-        self.assertNotIn("postMessage", self.html)
-        self.assertIn('href="assistant-demo.html"', self.settings)
+    def test_assistant_has_no_provider_key_input_or_direct_fetch(self):
+        self.assertNotIn('id="byokKey"', self.html)
+        self.assertNotIn("sessionByokKey", self.html)
+        self.assertNotIn("api.deepseek.com", self.html)
+        self.assertNotIn("/chat/completions", self.html)
+        self.assertIn("WB_MODEL.chat", self.html)
+        self.assertIn("cancelBtn", self.html)
+
+    def test_settings_saves_cloud_vault(self):
+        self.assertIn('id="vaultKey"', self.settings)
         self.assertIn("savePersistentKey", self.settings)
-        self.assertNotIn("WB_SETTINGS", self.settings)
-        self.assertNotIn("sessionKey", self.settings)
-        self.assertNotIn("lwb-byok-key", (UI / "assets/settings.js").read_text(encoding="utf-8"))
-        self.assertNotIn("sessionKey", (UI / "assets/settings.js").read_text(encoding="utf-8"))
+        self.assertNotIn('href="assistant-demo.html"', self.settings)
+        self.assertIn("row.last4", self.settings)
+        self.assertIn("row.updated_at", self.settings)
+        self.assertNotIn("row.api_key", self.settings)
 
     def test_all_providers_are_selectable(self):
-        self.assertIn("api.deepseek.com", self.html)
-        self.assertIn("deepseek-flash", self.html)
+        self.assertIn("安全代理调用", self.html)
         provider_ids = [item[0] for item in provider_catalog._PROVIDERS]
         self.assertGreater(len(provider_ids), 0)
         options = _provider_options(self.html)
         self.assertEqual(set(provider_ids), set(options), "供应商选项应与目录 id 完全一致")
         for provider_id, (attrs, label) in options.items():
             with self.subTest(provider=provider_id):
-                self.assertNotIn("disabled", attrs, "所有供应商都应可选中")
-                if provider_id == "deepseek":
-                    self.assertIn("DeepSeek · 已验证", label)
-                else:
-                    self.assertIn("· 未验证", label)
-                    self.assertNotIn("不可调用", label)
-
-    def test_custom_endpoint_inputs(self):
-        self.assertIn('id="byokBaseUrl"', self.html)
-        self.assertIn('id="byokModel"', self.html)
-        self.assertIn("未验证供应商", self.html)
-        self.assertIn("https://api.example.com/v1", self.html)
-        self.assertIn("deepseek-chat", self.html)
-
-    def test_endpoint_join_is_safe(self):
-        self.assertIn("/chat/completions", self.html)
-        self.assertIn("endsWith", self.html)
-
-    def test_byok_privacy_notice(self):
-        for keyword in ("仅保存在助手页运行时内存", "刷新页面后失效"):
-            with self.subTest(keyword=keyword):
-                self.assertIn(keyword, self.html)
+                self.assertNotIn("disabled", attrs, "所有供应商应可供选择")
 
     def test_no_key_literal(self):
         found = re.search(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{8,}", self.html)

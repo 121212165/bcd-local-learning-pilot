@@ -1,0 +1,51 @@
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+FUNCTIONS = ROOT / "supabase" / "functions"
+
+
+class ModelProxyContractTests(unittest.TestCase):
+    def test_provider_catalog_contains_secure_endpoints_and_defaults(self):
+        source = (FUNCTIONS / "_shared" / "providers.ts").read_text(encoding="utf-8")
+        for host in ("api.deepseek.com", "dashscope.aliyuncs.com", "ark.cn-beijing.volces.com", "api.moonshot.cn", "open.bigmodel.cn"):
+            self.assertIn(host, source)
+        self.assertIn("custom", source)
+        self.assertIn("https:", source)
+        self.assertRegex(source, r"localhost|private|127\.0\.0\.1")
+
+    def test_vault_and_audit_schema_keep_only_encrypted_key_material(self):
+        sql = (ROOT / "supabase" / "migrations" / "20261129020000_v62_key_vault.sql").read_text(encoding="utf-8").lower()
+        for field in ("ciphertext", "iv", "key_version", "last4", "prompt_chars", "response_chars", "latency_ms"):
+            self.assertIn(field, sql)
+        self.assertIn("revoke all", sql)
+        self.assertIn("from anon, authenticated", sql)
+        self.assertNotRegex(sql, r"(?:prompt|response)_body|api_key\s+text")
+
+    def test_crypto_uses_aes_gcm_and_runtime_master_key(self):
+        source = (FUNCTIONS / "_shared" / "crypto.ts").read_text(encoding="utf-8")
+        self.assertIn("AES-GCM", source)
+        self.assertIn("BYOK_MASTER_KEY", source)
+        self.assertRegex(source, r"getRandomValues")
+
+    def test_proxy_enforces_size_timeout_and_atomic_hourly_limit(self):
+        source = (FUNCTIONS / "model-proxy" / "index.ts").read_text(encoding="utf-8")
+        self.assertRegex(source, r"65536|64\s*\*\s*1024")
+        self.assertIn("2048", source)
+        self.assertIn("AbortSignal.timeout", source)
+        self.assertIn("model_calls", source)
+        self.assertIn("429", source)
+
+    def test_secrets_never_echoed_and_frontend_has_no_service_role(self):
+        source = "\n".join(p.read_text(encoding="utf-8") for p in FUNCTIONS.rglob("*.ts"))
+        self.assertIn("auth.getUser", source)
+        self.assertNotRegex(source, r"console\.(?:log|error|warn)\([^\n]*(?:api_key|token|error\.message)")
+        ui = ROOT / "ai-pilot" / "ui"
+        for path in ui.rglob("*"):
+            if path.is_file() and path.suffix in {".js", ".html", ".css"}:
+                self.assertNotIn("service_role", path.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 
@@ -11,13 +12,13 @@ class SettingsContractTests(unittest.TestCase):
         for section_id in ("account", "key", "model", "data"):
             with self.subTest(section_id=section_id):
                 self.assertIn(f'id="{section_id}"', html)
-        self.assertIn("会话 Key 在助手页输入，仅本次会话有效", html)
+        self.assertIn("助手仅在你确认调用后通过安全代理使用", html)
         self.assertNotIn('id="sessionKeyInput"', html)
-        self.assertIn('href="assistant-demo.html"', html)
+        self.assertIn('id="vaultKey"', html)
         self.assertIn("云端加密保存", html)
-        self.assertIn("P3B 提供", html)
-        self.assertRegex(html, r'(?is)云端加密保存.{0,160}disabled|disabled.{0,160}云端加密保存')
-        self.assertIn("服务端加密保存，前端不回显明文", html)
+        self.assertIn('id="persistentKeyButton"', html)
+        self.assertNotRegex(html, r'id="persistentKeyButton"[^>]*disabled')
+        self.assertIn("前端仅展示供应商、Key 末四位和更新时间，不回显明文", html)
 
     def test_key_is_session_only_and_persistent_vault_is_not_faked(self):
         script = (UI / "assets" / "settings.js").read_text(encoding="utf-8")
@@ -41,11 +42,11 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn("fetch(", script)
         self.assertNotIn("XMLHttpRequest", script)
 
-    def test_assistant_key_is_memory_only_without_cross_page_transfer(self):
+    def test_assistant_does_not_collect_or_transfer_api_keys(self):
         html = (UI / "assistant-demo.html").read_text(encoding="utf-8")
         script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
-        self.assertIn('id="byokKey"', html)
-        self.assertIn("sessionByokKey", script)
+        self.assertNotIn('id="byokKey"', html)
+        self.assertNotIn("currentByokKey", script)
         self.assertNotIn("lwb-byok-key", script)
         self.assertNotIn("sessionStorage", script)
         self.assertNotIn("document.cookie", script)
@@ -54,7 +55,6 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn("WB_SETTINGS", script)
         self.assertNotIn("console.", script)
         self.assertNotIn("localStorage.setItem(BYOK_STORAGE", script)
-        self.assertNotIn("lwb-byok-key", script)
 
     def test_legacy_key_page_redirects_to_settings_anchor(self):
         html = (UI / "set-key.html").read_text(encoding="utf-8")
@@ -65,6 +65,72 @@ class SettingsContractTests(unittest.TestCase):
         nav = (UI / "assets" / "nav.js").read_text(encoding="utf-8")
         self.assertIn("settings.html", server)
         self.assertIn("settings.html", nav)
+
+    def test_model_client_uses_authenticated_supabase_functions_without_key_persistence(self):
+        model = (UI / "assets" / "model.js").read_text(encoding="utf-8")
+        for method in ("saveKey", "listKeys", "deleteKey", "chat"):
+            self.assertIn(method, model)
+        self.assertIn("byok-vault", model)
+        self.assertIn("model-proxy", model)
+        settings = (UI / "assets" / "settings.js").read_text(encoding="utf-8")
+        self.assertIn("row.last4", settings)
+        self.assertIn("row.updated_at", settings)
+        self.assertNotIn("row.api_key", settings)
+        self.assertIn("access_token", model)
+        self.assertIn("apikey", model)
+        self.assertNotIn("api_key", model.split("listKeys:", 1)[1])
+        self.assertNotIn("localStorage", model)
+
+    def test_settings_uses_vault_and_server_metadata_only(self):
+        html = (UI / "settings.html").read_text(encoding="utf-8")
+        script = (UI / "assets" / "settings.js").read_text(encoding="utf-8")
+        self.assertIn('id="vaultProvider"', html)
+        self.assertIn('id="vaultKey"', html)
+        self.assertIn('src="assets/model.js"', html)
+        self.assertIn("WB_MODEL.saveKey", script)
+        self.assertIn("WB_MODEL.listKeys", script)
+        self.assertIn("WB_MODEL.deleteKey", script)
+
+    def test_assistant_never_calls_provider_directly_or_echoes_key(self):
+        script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
+        self.assertIn("WB_MODEL.chat", script)
+        self.assertNotIn("Authorization: 'Bearer ' + key", script)
+        self.assertNotIn("fetch(pending.url", script)
+        self.assertNotIn("直连失败：HTTP ' + response.status + ' · ' + detail", script)
+
+    def test_functions_csp_and_asset_registry(self):
+        server = (ROOT / "scripts" / "learning_server.py").read_text(encoding="utf-8")
+        self.assertIn("https://jgqvyupnjaktfydwrbwt.functions.supabase.co", server)
+        self.assertEqual(server.count("'/assets/model.js'"), 1)
+        self.assertEqual(server.count("/assets/model.js"), 1)
+        config = (UI / "assets" / "supabase-config.js").read_text(encoding="utf-8")
+        match = re.search(r'"url"\s*:\s*"https://([a-z0-9-]+)\.supabase\.co"', config)
+        if match:
+            self.assertIn(f"https://{match.group(1)}.functions.supabase.co", server)
+        else:
+            self.assertIn("http://127.0.0.1:55321", config)
+            self.assertIn("jgqvyupnjaktfydwrbwt.functions.supabase.co", server)
+
+    def test_assistant_loads_auth_config_and_model_before_client(self):
+        html = (UI / "assistant-demo.html").read_text(encoding="utf-8")
+        scripts = re.findall(r'<script defer src="([^"]+)"', html)
+        self.assertLess(scripts.index("assets/supabase-config.js"), scripts.index("assets/model.js"))
+        self.assertLess(scripts.index("assets/auth.js"), scripts.index("assets/model.js"))
+        self.assertLess(scripts.index("assets/model.js"), scripts.index("assets/assistant.js"))
+
+    def test_assistant_confirmation_routes_through_proxy_and_cancel_clears_pending(self):
+        script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
+        self.assertIn("window.WB_MODEL.chat", script)
+        self.assertNotIn("fetch(pending.url", script)
+        cancel = script.split("$('cancelBtn').addEventListener('click'", 1)[1].split("});", 1)[0]
+        self.assertIn("api.pending = null", cancel)
+        self.assertNotIn("WB_MODEL.chat", cancel)
+
+    def test_model_error_codes_map_server_uppercase_codes(self):
+        model = (UI / "assets" / "model.js").read_text(encoding="utf-8")
+        for code in ("AUTH_REQUIRED", "AUTH_INVALID", "INVALID_PROVIDER", "KEY_NOT_FOUND", "RATE_LIMITED", "PROVIDER_ERROR", "PROXY_FAILED"):
+            self.assertIn(code, model)
+        self.assertNotIn("service_role", model)
 
 
 if __name__ == "__main__":

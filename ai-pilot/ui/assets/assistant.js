@@ -228,9 +228,13 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   }
 
   /* ---------- BYOK ---------- */
-  const BYOK_STORAGE = 'lwb-byok-key';
+  let sessionByokKey = '';
   const BYOK_BASE_URL = 'https://api.deepseek.com';
   const BYOK_MODEL = 'deepseek-flash';
+  const savedModelConfig = (() => {
+    try { return JSON.parse(localStorage.getItem('learning-model-settings') || '{}'); }
+    catch (error) { return {}; }
+  })();
   const BYOK_PATH = '/chat/completions';
   const BYOK_SYSTEM = '你是学习内容整理助手。只输出一个 JSON 对象，形如 {"html":"...","suggestion":"..."}，不要输出 JSON 之外的内容。';
 
@@ -247,24 +251,23 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   const byokEndpointNote = $('byokEndpointNote');
   const api = { online: false, csrf: null, providers: [], pending: null, busy: false };
 
-  function storedByokKey() { return lsGet(BYOK_STORAGE, '') || ''; }
   function currentByokKey() {
-    const typed = byokKeyInput && byokKeyInput.value ? byokKeyInput.value : '';
-    return (typed || storedByokKey()).trim();
+    sessionByokKey = byokKeyInput.value || '';
+    return sessionByokKey.trim();
   }
   function focusByok() {
     if (byokKeyInput) byokKeyInput.focus();
-    notify('请先填写「我的 API Key」并保存到本机');
+    notify('请输入本次会话使用的 Key');
   }
   function customEndpointActive() {
     const id = providerSelect.value;
     return Boolean(id) && id !== 'synthetic' && id !== 'deepseek';
   }
   function currentBaseUrl() {
-    return customEndpointActive() ? (byokBaseUrlInput.value || '').trim() : BYOK_BASE_URL;
+    return customEndpointActive() ? (byokBaseUrlInput.value || '').trim() : (savedModelConfig.baseUrl || BYOK_BASE_URL);
   }
   function currentModel() {
-    return customEndpointActive() ? (byokModelInput.value || '').trim() : BYOK_MODEL;
+    return customEndpointActive() ? (byokModelInput.value || '').trim() : (savedModelConfig.model || BYOK_MODEL);
   }
   function joinEndpoint(base) {
     let url = String(base || '').trim().replace(/\/+$/, '');
@@ -523,22 +526,15 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     renderProviderMode();
   });
 
-  $('byokSave').addEventListener('click', () => {
-    const value = (byokKeyInput.value || '').trim();
-    if (!value) { focusByok(); return; }
-    if (lsSet(BYOK_STORAGE, value)) {
-      byokKeyInput.value = value;
-      renderProviderMode();
-      notify('API Key 已保存到本机浏览器，未发送到服务器');
-    } else {
-      notify('保存失败：浏览器禁用了本地存储');
-    }
+  byokKeyInput.addEventListener('input', () => {
+    sessionByokKey = byokKeyInput.value;
+    renderProviderMode();
   });
   $('byokClear').addEventListener('click', () => {
-    try { localStorage.removeItem(BYOK_STORAGE); } catch (error) { /* 忽略 */ }
+    sessionByokKey = '';
     byokKeyInput.value = '';
     renderProviderMode();
-    notify('已从本机清除 API Key');
+    notify('已清除本次会话 Key');
   });
 
   $('confirmBtn').addEventListener('click', confirmSend);
@@ -613,7 +609,6 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     }
   })();
 
-  byokKeyInput.value = storedByokKey();
 
   $('composer').addEventListener('submit', (event) => {
     event.preventDefault();

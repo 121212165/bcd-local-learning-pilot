@@ -6,7 +6,8 @@
     ['错题本','wrongbook.html','↺','wrongbook'],
     ['复习单','review.html','▣','review'],
     ['版本管理','versions-demo.html','▤','versions'],
-    ['搜索资料','search.html','⌕','search']
+    ['搜索资料','search.html','⌕','search'],
+    ['设置','settings.html','S','settings']
   ];
 
   function links(list,active){
@@ -29,7 +30,7 @@
     var mobile=document.getElementById('appMobile');
     if(mobile){
       mobile.className='mobile-nav';
-      mobile.innerHTML=links([items[0],items[1],items[2],items[4]],active);
+      mobile.innerHTML=links([items[0],items[1],items[2],items[4],items[9]],active);
     }
     if(!document.getElementById('themeSelect')){
       var top=document.querySelector('.top-actions,.top-right,.topbar,.top');

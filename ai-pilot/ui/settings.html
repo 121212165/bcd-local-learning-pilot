@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sage">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f4ed">
+<title>个人设置 · 学习工作台</title>
+<link rel="stylesheet" href="assets/app.css"><link rel="stylesheet" href="assets/shell.css">
+<style>
+.settings-grid{display:grid;gap:14px;max-width:820px}.settings-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}.settings-card h2{font:500 20px Georgia,"Songti SC",serif;margin:0 0 12px}.settings-card p{color:var(--muted);font-size:12px;line-height:1.7}.settings-field{display:grid;gap:6px;margin:12px 0}.settings-field label{font-size:12px;font-weight:650}.settings-field input,.settings-field select{width:100%;max-width:460px;min-height:40px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink);font:inherit}.settings-actions{display:flex;gap:8px;flex-wrap:wrap}.settings-status{font-size:12px;color:var(--muted)}.settings-card [hidden]{display:none!important}.session-key{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.settings-note{background:var(--surface-2);padding:10px 12px;border-radius:9px}.disabled-note{font-size:11px!important}.danger{color:var(--bad)!important}
+</style>
+</head>
+<body data-page="settings">
+<div class="layout"><aside class="side" id="appSide"></aside><main class="main">
+<header class="topbar"><div class="crumb">个人设置</div><div class="top-actions"><select id="themeSelect" class="theme-select" aria-label="选择界面样式"><option value="sage">书页绿</option><option value="blue">静谧蓝</option><option value="rose">暖沙粉</option></select><span class="avatar" aria-label="学习者">林</span></div></header>
+<div class="content"><div class="page-head"><p class="eyebrow">Settings</p><h1>个人设置</h1><p>管理账户、会话密钥、模型偏好与本机学习数据。</p></div>
+<div class="settings-grid">
+<section class="settings-card" id="account"><h2>账户</h2><p id="accountState">正在读取登录状态…</p><p id="accountEmail"></p><div class="settings-actions"><a class="btn" id="loginLink" href="login.html" hidden>去登录</a><button class="btn" id="logoutButton" type="button" hidden>退出</button></div></section>
+<section class="settings-card" id="key"><h2>密钥</h2><p>会话 Key 在助手页输入，仅本次会话有效。</p><a class="btn" href="assistant-demo.html">前往助手页输入</a><div class="session-key"><button class="btn" id="persistentKeyButton" type="button" disabled aria-disabled="true">云端加密保存（P3B 提供）</button><p class="disabled-note">P3B 提供</p><p id="persistentKeyMeta">尚未配置云端密钥</p></div><p>服务端加密保存，前端不回显明文</p></section>
+<section class="settings-card" id="model"><h2>模型</h2><div class="settings-field"><label for="provider">默认供应商</label><select id="provider"><option value="deepseek">DeepSeek</option><option value="qwen">通义千问</option><option value="doubao">豆包</option><option value="kimi">Kimi</option><option value="zhipu">智谱</option><option value="custom">自定义</option></select></div><div class="settings-field"><label for="modelName">默认模型</label><input id="modelName" type="text" autocomplete="off"></div><div class="settings-field" id="baseUrlField" hidden><label for="baseUrl">Base URL</label><input id="baseUrl" type="url" autocomplete="off"></div><button class="btn" id="testConnectivity" type="button">测试连通性</button><p class="settings-status" id="requestPreview" role="status"></p></section>
+<section class="settings-card" id="data"><h2>数据</h2><div class="settings-actions"><button class="btn" id="exportData" type="button">导出本机 JSON</button><button class="btn danger" id="clearData" type="button">清空本机数据</button></div><p>云同步状态：<span id="syncState">未连接</span></p></section>
+</div></div></main></div>
+<nav class="mobile-nav" id="appMobile" aria-label="主导航"></nav><div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script defer src="assets/data.js"></script><script defer src="assets/store.js"></script><script defer src="assets/theme.js"></script><script defer src="assets/supabase-config.js"></script><script defer src="assets/auth.js"></script><script defer src="assets/nav.js"></script><script defer src="assets/settings.js"></script>
+</body></html>

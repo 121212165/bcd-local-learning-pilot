@@ -5,11 +5,11 @@ from pathlib import Path
 UI = Path(__file__).resolve().parents[1] / "ui"
 PAGES = ("workbench-demo.html", "library.html", "quiz.html", "wrongbook.html",
          "review.html", "search.html", "versions-demo.html", "assistant-demo.html")
-# 助手页是独立工作区（左栏为任务/历史面板），不挂载全局七项导航
-NAV_PAGES = tuple(page for page in PAGES if page != "assistant-demo.html")
+# 助手页是独立工作区（左栏为任务/历史面板），不挂载全局导航；设置页共用全局导航。
+NAV_PAGES = tuple(page for page in PAGES if page != "assistant-demo.html") + ("settings.html",)
 TARGETS = {
     "workbench-demo.html", "library.html", "quiz.html", "wrongbook.html",
-    "review.html", "versions-demo.html", "search.html",
+    "review.html", "versions-demo.html", "search.html", "settings.html",
 }
 
 

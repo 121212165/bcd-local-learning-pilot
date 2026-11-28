@@ -118,11 +118,26 @@ class ByokPageTests(unittest.TestCase):
 
     def setUp(self):
         self.html = (UI / "assistant-demo.html").read_text(encoding="utf-8") + (UI / "assets/assistant.js").read_text(encoding="utf-8")
+        self.settings = (UI / "settings.html").read_text(encoding="utf-8") + (UI / "assets/settings.js").read_text(encoding="utf-8")
 
-    def test_byok_key_input_and_storage(self):
+    def test_byok_key_is_session_only_in_assistant_memory(self):
         self.assertIn('id="byokKey"', self.html)
-        self.assertIn("lwb-byok-key", self.html)
         self.assertIn('type="password"', self.html)
+        self.assertIn("sessionByokKey", self.html)
+        self.assertNotIn("localStorage.setItem(BYOK_STORAGE", self.html)
+        self.assertNotIn("WB_SETTINGS", self.html)
+        self.assertNotIn("document.cookie", self.html)
+        self.assertNotIn("localStorage.setItem(BYOK_STORAGE", self.html)
+        self.assertNotIn("console.", self.html)
+        self.assertNotIn("lwb-byok-key", self.html)
+        self.assertNotIn("sessionStorage", self.html)
+        self.assertNotIn("postMessage", self.html)
+        self.assertIn('href="assistant-demo.html"', self.settings)
+        self.assertIn("savePersistentKey", self.settings)
+        self.assertNotIn("WB_SETTINGS", self.settings)
+        self.assertNotIn("sessionKey", self.settings)
+        self.assertNotIn("lwb-byok-key", (UI / "assets/settings.js").read_text(encoding="utf-8"))
+        self.assertNotIn("sessionKey", (UI / "assets/settings.js").read_text(encoding="utf-8"))
 
     def test_all_providers_are_selectable(self):
         self.assertIn("api.deepseek.com", self.html)
@@ -152,7 +167,7 @@ class ByokPageTests(unittest.TestCase):
         self.assertIn("endsWith", self.html)
 
     def test_byok_privacy_notice(self):
-        for keyword in ("只存在", "低额度", "localStorage", "你填写的服务器"):
+        for keyword in ("仅保存在助手页运行时内存", "刷新页面后失效"):
             with self.subTest(keyword=keyword):
                 self.assertIn(keyword, self.html)
 

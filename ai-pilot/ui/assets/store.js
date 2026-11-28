@@ -93,6 +93,7 @@
       state.wrong[qid] = item;
     }
     save();
+    if (window.WB_SYNC && window.WB_AUTH && window.WB_AUTH.session()) window.WB_SYNC.pushAnswer(subjectId, qid, chosen, correct);
     return correct;
   };
 
@@ -103,9 +104,13 @@
   store.master = function (qid) {
     delete state.wrong[qid];
     save();
+    if (window.WB_SYNC && window.WB_AUTH && window.WB_AUTH.session()) window.WB_SYNC.pushMaster(qid);
   };
 
   store.clearWrong = function (subjectId) {
+    var cleared = Object.keys(state.wrong).filter(function (qid) {
+      return !subjectId || (state.wrong[qid] && state.wrong[qid].subject === subjectId);
+    });
     if (!subjectId) {
       state.wrong = {};
     } else {
@@ -115,6 +120,9 @@
       });
     }
     save();
+    if (window.WB_SYNC && window.WB_AUTH && window.WB_AUTH.session()) {
+      cleared.forEach(function (qid) { window.WB_SYNC.removeMaster(qid); });
+    }
   };
 
   store.resetAll = function () {
@@ -269,6 +277,7 @@
     } catch (e) {
       /* 存储不可用时只影响本次记忆 */
     }
+    if (window.WB_SYNC && window.WB_AUTH && window.WB_AUTH.session()) window.WB_SYNC.pushReview(versionId);
     return map;
   };
 

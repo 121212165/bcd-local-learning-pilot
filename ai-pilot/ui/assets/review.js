@@ -125,4 +125,5 @@
   printBtn.addEventListener('click', function () { window.print(); });
 
   render();
+  if (window.WB_SYNC) window.WB_SYNC.pull().then(render);
 })();

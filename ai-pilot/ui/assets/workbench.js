@@ -64,4 +64,5 @@ document.getElementById('limitsBox').innerHTML='<h2 id="limitsTitle">当前能�
    ['未实现','云端写入：匿名只能读 Supabase，提交版本需登录（下一版）']]
   .map(item=>'<li><span class="limits-tag">'+item[0]+'</span><span>'+item[1]+'</span></li>').join('')+
   '</ul><p class="limits-foot">学习进度、错题与审核状态仅保存在本机浏览器。</p>';
+if(window.WB_SYNC)window.WB_SYNC.pull().then(()=>location.reload());
 })();

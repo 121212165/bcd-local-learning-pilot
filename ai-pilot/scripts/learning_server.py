@@ -14,12 +14,14 @@ CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 
        "connect-src 'self' http://127.0.0.1:55321 https://jgqvyupnjaktfydwrbwt.supabase.co; img-src 'self' data:; frame-src 'self' data:; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'self'")
 PAGES = {'/assistant-demo.html', '/workbench-demo.html', '/versions-demo.html', '/login.html',
-         '/library.html', '/quiz.html', '/wrongbook.html', '/review.html', '/search.html'}
+         '/library.html', '/quiz.html', '/wrongbook.html', '/review.html', '/search.html', '/settings.html', '/set-key.html'}
 ASSETS = {
     '/assets/app.css': 'text/css; charset=utf-8',
     '/assets/shell.css': 'text/css; charset=utf-8',
     '/assets/data.js': 'application/javascript; charset=utf-8',
     '/assets/store.js': 'application/javascript; charset=utf-8',
+    '/assets/cloud.js': 'application/javascript; charset=utf-8',
+    '/assets/sync.js': 'application/javascript; charset=utf-8',
     '/assets/theme.js': 'application/javascript; charset=utf-8',
     '/assets/nav.js': 'application/javascript; charset=utf-8',
     '/assets/workbench.js': 'application/javascript; charset=utf-8',
@@ -33,6 +35,7 @@ ASSETS = {
     '/assets/auth.js': 'application/javascript; charset=utf-8',
     '/assets/login.js': 'application/javascript; charset=utf-8',
     '/assets/supabase-config.js': 'application/javascript; charset=utf-8',
+    '/assets/settings.js': 'application/javascript; charset=utf-8',
 }
 
 

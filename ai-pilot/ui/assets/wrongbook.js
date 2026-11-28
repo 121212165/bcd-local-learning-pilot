@@ -124,5 +124,6 @@
   });
 
   render();
+  if (window.WB_SYNC) window.WB_SYNC.pull().then(function () { render(); });
   window.addEventListener('pageshow', render);
 })();

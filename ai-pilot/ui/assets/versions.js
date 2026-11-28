@@ -30,6 +30,7 @@ const state={current:'v4',diffOpen:false,reviewed:loadReviewed()};
 let items=[];
 
 async function fetchCloudVersions(){
+  if(window.WB_SYNC_VERSIONS)return window.WB_SYNC_VERSIONS;
   try{
     const response=await fetch(SUPABASE_VERSIONS_URL,{
       headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY,'Accept':'application/json'}
@@ -98,7 +99,12 @@ async function loadVersions(){
 }
 async function saveVersion(record){
   const next=items.filter(item=>item&&item.version!==record.version).concat(record);
-  return saveItems(next)?'local':'failed';
+  if(!saveItems(next))return 'failed';
+  if(window.WB_SYNC&&window.WB_AUTH&&window.WB_AUTH.session()){
+    const synced=await window.WB_SYNC.pushVersion(record);
+    return synced?'local':'pending';
+  }
+  return 'local';
 }
 
 function loadItems(){
@@ -116,7 +122,14 @@ function loadItems(){
   }
 }
 function saveItems(next){
-  try{localStorage.setItem(KEY,JSON.stringify(next));items=next;return true}catch(error){return false}
+  try{
+    localStorage.setItem(KEY,JSON.stringify(next));items=next;
+    if(window.WB_SYNC&&window.WB_AUTH&&window.WB_AUTH.session()){
+      const record=next[next.length-1];
+      if(record)window.WB_SYNC.pushVersion(record).then(ok=>{if(!ok)notify('已存本机，待同步')});
+    }
+    return true
+  }catch(error){return false}
 }
 function isAdded(id){
   return items.some(item=>item&&item.version===id);
@@ -296,9 +309,11 @@ addBtn.addEventListener('click',async()=>{
   const record={version:version.id,title:version.title,addedAt:new Date().toISOString()};
   const result=await saveVersion(record);
   render();
-  if(result==='local'){
-    notify('已加入本机学习工作台；云端同步需要登录，下一版本提供');
-    announce('版本 '+version.id+' 已加入本机学习工作台；云端同步需要登录');
+  if(result==='pending'){
+    notify('已存本机，待同步');announce('版本 '+version.id+' 已存本机，待同步');
+  }else if(result==='local'){
+    notify('已加入本机学习工作台');
+    announce('版本 '+version.id+' 已加入本机学习工作台');
   }else{
     addBtn.disabled=false;
     notify('保存失败：浏览器禁用了本地存储，请检查隐私模式设置');
@@ -306,14 +321,15 @@ addBtn.addEventListener('click',async()=>{
   }
 });
 
-reviewBtn.addEventListener('click',()=>{
+reviewBtn.addEventListener('click',async()=>{
   const version=currentVersion();
   if(state.reviewed[version.id])return;
   state.reviewed[version.id]=true;
   try{localStorage.setItem('lwb:reviewed:v1',JSON.stringify(state.reviewed))}catch(error){}
   render();
-  notify('已将 '+version.id+' 标记为已审核');
-  announce('版本 '+version.id+' 的状态已更新为已审核');
+  const synced=window.WB_SYNC&&window.WB_AUTH&&window.WB_AUTH.session()?await window.WB_SYNC.pushReview(version.id):true;
+  notify(synced?'已将 '+version.id+' 标记为已审核':'已存本机，待同步');
+  announce(synced?'版本 '+version.id+' 的状态已更新为已审核':'审核状态已存本机，待同步');
 });
 
 const themeSelect=document.getElementById('themeSelect');
@@ -329,4 +345,5 @@ new MutationObserver(()=>{const want=themeSelect.value;if(document.documentEleme
 
 renderList();
 loadVersions().then(list=>{items=list;render()});
+if(window.WB_SYNC)window.WB_SYNC.pull().then(()=>{items=loadItems();state.reviewed=loadReviewed();render()});
 })();

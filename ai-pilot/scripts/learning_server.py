@@ -11,7 +11,7 @@ from supabase_store import choose_version_repo
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MAX_BODY = 65536
 CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
-       "connect-src 'self' http://127.0.0.1:55321 https://jgqvyupnjaktfydwrbwt.supabase.co; img-src 'self' data:; frame-src 'self' data:; frame-ancestors 'none'; "
+       "connect-src 'self' http://127.0.0.1:55321 https://jgqvyupnjaktfydwrbwt.supabase.co https://jgqvyupnjaktfydwrbwt.functions.supabase.co; img-src 'self' data:; frame-src 'self' data:; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'self'")
 PAGES = {'/assistant-demo.html', '/workbench-demo.html', '/versions-demo.html', '/login.html',
          '/library.html', '/quiz.html', '/wrongbook.html', '/review.html', '/search.html', '/settings.html', '/set-key.html'}
@@ -36,6 +36,7 @@ ASSETS = {
     '/assets/login.js': 'application/javascript; charset=utf-8',
     '/assets/supabase-config.js': 'application/javascript; charset=utf-8',
     '/assets/settings.js': 'application/javascript; charset=utf-8',
+    '/assets/model.js': 'application/javascript; charset=utf-8',
 }
 
 

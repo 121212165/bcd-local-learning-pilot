@@ -228,14 +228,10 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   }
 
   /* ---------- BYOK ---------- */
-  let sessionByokKey = '';
-  const BYOK_BASE_URL = 'https://api.deepseek.com';
-  const BYOK_MODEL = 'deepseek-flash';
   const savedModelConfig = (() => {
     try { return JSON.parse(localStorage.getItem('learning-model-settings') || '{}'); }
     catch (error) { return {}; }
   })();
-  const BYOK_PATH = '/chat/completions';
   const BYOK_SYSTEM = '你是学习内容整理助手。只输出一个 JSON 对象，形如 {"html":"...","suggestion":"..."}，不要输出 JSON 之外的内容。';
 
   const providerSelect = $('providerSelect');
@@ -244,40 +240,10 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   const pipelineStatus = $('pipelineStatus');
   const connBadge = $('connBadge');
   const composeNote = $('composeNote');
-  const byokKeyInput = $('byokKey');
-  const byokBaseUrlInput = $('byokBaseUrl');
-  const byokModelInput = $('byokModel');
-  const byokEndpointRow = $('byokEndpointRow');
-  const byokEndpointNote = $('byokEndpointNote');
   const api = { online: false, csrf: null, providers: [], pending: null, busy: false };
 
-  function currentByokKey() {
-    sessionByokKey = byokKeyInput.value || '';
-    return sessionByokKey.trim();
-  }
-  function focusByok() {
-    if (byokKeyInput) byokKeyInput.focus();
-    notify('请输入本次会话使用的 Key');
-  }
-  function customEndpointActive() {
-    const id = providerSelect.value;
-    return Boolean(id) && id !== 'synthetic' && id !== 'deepseek';
-  }
-  function currentBaseUrl() {
-    return customEndpointActive() ? (byokBaseUrlInput.value || '').trim() : (savedModelConfig.baseUrl || BYOK_BASE_URL);
-  }
   function currentModel() {
-    return customEndpointActive() ? (byokModelInput.value || '').trim() : (savedModelConfig.model || BYOK_MODEL);
-  }
-  function joinEndpoint(base) {
-    let url = String(base || '').trim().replace(/\/+$/, '');
-    if (!url.endsWith(BYOK_PATH)) url += BYOK_PATH;
-    return url;
-  }
-  function toggleEndpointInputs() {
-    const active = customEndpointActive();
-    if (byokEndpointRow) byokEndpointRow.hidden = !active;
-    if (byokEndpointNote) byokEndpointNote.hidden = !active;
+    return savedModelConfig.model || 'deepseek-chat';
   }
   function setPipelineStatus(text) {
     pipelineStatus.textContent = text || '';
@@ -305,17 +271,16 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     }
     const item = api.providers.find((provider) => provider.id === id);
     if (id === 'deepseek') {
-      const key = currentByokKey();
-      providerMode.textContent = (key ? 'BYOK 直连 · ' : (api.online ? '服务端调用 · ' : 'BYOK 直连 · ')) + 'DeepSeek';
+      providerMode.textContent = '安全代理调用 · DeepSeek';
       providerMode.classList.add('live');
       return;
     }
-    if (item && item.callable) {
-      providerMode.textContent = '将真实调用 · ' + item.name;
+    if (item) {
+      providerMode.textContent = '安全代理调用 · ' + item.name;
       providerMode.classList.add('live');
       return;
     }
-    providerMode.textContent = '自定义直连 · 未验证 · ' + (item ? item.name : '该供应商');
+    providerMode.textContent = '安全代理调用 · ' + id;
     providerMode.classList.add('live');
   }
   function goOffline() {
@@ -323,7 +288,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     api.csrf = null;
     connBadge.textContent = '离线演示模式 · 未连接服务端';
     connBadge.classList.add('conn-offline');
-    composeNote.textContent = '离线演示：消息不自动外发；可填自带 Key 直连所选供应商（需人工确认）';
+    composeNote.textContent = '离线演示：真实供应商仅在登录并确认后通过安全代理调用；合成模式可离线使用';
     renderProviderMode();
     setPipelineStatus('');
   }
@@ -369,16 +334,20 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
         text = [parsed.suggestion, parsed.html].filter((item) => typeof item === 'string' && item).join('\n\n') || text;
       }
     } catch (error) { /* 非 JSON 时直接展示原文 */ }
-    appendAssistant('学习助手 · BYOK 直连结果 · 需人工复核', text || '（供应商返回空内容）',
-      '本结果由浏览器直连供应商获得，未经服务端校验，需人工复核后才能进入正式内容。');
+    appendAssistant('学习助手 · 安全代理结果 · 需人工复核', text || '（供应商返回空内容）',
+      '本结果由安全模型代理返回，需人工复核后才能进入正式内容。');
   }
 
   async function generatePreview(instruction) {
     if (api.busy) return;
     const provider = providerSelect.value || 'synthetic';
     const item = api.providers.find((entry) => entry.id === provider);
-    if (provider !== 'synthetic' && provider !== 'deepseek' && (!item || !item.callable)) {
-      notify('该供应商当前不可调用，已阻止请求');
+    if (provider !== 'synthetic' && (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session())) {
+      notify('请先登录后调用真实模型');
+      return;
+    }
+    if (provider !== 'synthetic') {
+      byokPreview(instruction);
       return;
     }
     api.busy = true;
@@ -390,8 +359,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       api.pending = { session: data.session, approval: data.approval, provider: data.provider || provider };
       showRequest(data.request);
       confirmBar.hidden = false;
-      setPipelineStatus(provider === 'synthetic' ? '已生成预览 · 确认后写入本地合成候选'
-        : '已生成预览 · 确认后将对 ' + ((item && item.name) || provider) + ' 发起一次真实调用');
+      setPipelineStatus('已生成预览 · 确认后写入本地合成候选');
       notify('已生成发送预览，尚未调用任何服务');
     } catch (error) {
       api.pending = null;
@@ -408,7 +376,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   async function confirmSend() {
     if (api.busy || !api.pending) return;
     const pending = api.pending;
-    if (pending.mode === 'byok') { await confirmByok(pending); return; }
+    if (pending.provider !== 'synthetic') { await confirmByok(pending); return; }
     api.busy = true;
     setPipelineStatus('正在发送确认请求…');
     try {
@@ -430,21 +398,15 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   }
 
   function collectByok(instruction) {
-    const key = currentByokKey();
-    if (!key) { focusByok(); return null; }
-    if (customEndpointActive() && !currentBaseUrl()) {
-      notify('请填写供应商接口地址');
-      byokBaseUrlInput.focus();
+    if (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session()) {
+      notify('请先登录并在密钥设置中保存该供应商的云端 Key');
       return null;
     }
-    if (customEndpointActive() && !currentModel()) {
-      notify('请填写供应商模型名');
-      byokModelInput.focus();
-      return null;
-    }
+    const provider = savedModelConfig.provider || providerSelect.value || 'deepseek';
     return {
       mode: 'byok',
-      url: joinEndpoint(currentBaseUrl()),
+      provider: provider,
+      url: '云端安全模型代理',
       body: {
         model: currentModel(),
         messages: [{ role: 'system', content: BYOK_SYSTEM }, { role: 'user', content: instruction || '整理学习知识点' }],
@@ -459,42 +421,24 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     api.pending = pending;
     showRequest({ method: 'POST', url: pending.url, headers: { 'Content-Type': 'application/json', Authorization: '***' }, body: pending.body });
     confirmBar.hidden = false;
-    setPipelineStatus('已生成 BYOK 预览 · 确认后由本机浏览器直连 ' + pending.url + '，Key 不经过本服务');
+    setPipelineStatus('已生成 BYOK 预览 · 确认后经安全模型代理调用，不会向供应商直接发送浏览器请求');
     notify('已生成预览，尚未发送任何请求');
   }
   async function confirmByok(pending) {
-    const key = currentByokKey();
-    if (!key) { focusByok(); return; }
-    api.busy = true;
-    setPipelineStatus('正在直连 ' + pending.url + '…');
-    try {
-      const response = await fetch(pending.url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify(pending.body)
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const err = data && data.error;
-        const detail = err && err.message ? (typeof err.message === 'string' ? err.message : JSON.stringify(err.message))
-          : (typeof err === 'string' ? err : 'unknown_error');
-        setPipelineStatus('直连失败：HTTP ' + response.status + ' · ' + detail + '（未自动重试）');
-        notify('直连失败：HTTP ' + response.status);
-        return;
-      }
-      const message = data && data.choices && data.choices[0] ? data.choices[0].message : null;
-      renderByokResult(message ? message.content : '');
-      api.pending = null;
-      confirmBar.hidden = true;
-      hideRequest();
-      setPipelineStatus('直连完成 · 结果需人工复核');
-      notify('已收到供应商返回，请人工复核');
-    } catch (error) {
-      setPipelineStatus('直连失败：' + (error && error.message ? error.message : 'network_error') + '（未自动重试）');
-      notify('直连失败，请检查网络或 Key');
-    } finally {
-      api.busy = false;
+    if (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session()) {
+      notify('请先登录并在密钥设置中保存该供应商的云端 Key');
+      return;
     }
+    api.busy = true;
+    setPipelineStatus('正在通过安全模型代理调用…');
+    try {
+      const result = await window.WB_MODEL.chat({ provider: pending.provider, model: pending.body.model, messages: pending.body.messages, temperature: 0, max_tokens: 2048, response_format: pending.body.response_format });
+      renderByokResult(result.content || '');
+      api.pending = null; confirmBar.hidden = true; hideRequest();
+      setPipelineStatus('调用完成 · 结果需人工复核');
+    } catch (error) {
+      setPipelineStatus(error.message || '模型调用失败');
+    } finally { api.busy = false; }
   }
 
   /* ---------- 离线本地版本 ---------- */
@@ -522,19 +466,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     api.pending = null;
     confirmBar.hidden = true;
     hideRequest();
-    toggleEndpointInputs();
     renderProviderMode();
-  });
-
-  byokKeyInput.addEventListener('input', () => {
-    sessionByokKey = byokKeyInput.value;
-    renderProviderMode();
-  });
-  $('byokClear').addEventListener('click', () => {
-    sessionByokKey = '';
-    byokKeyInput.value = '';
-    renderProviderMode();
-    notify('已清除本次会话 Key');
   });
 
   $('confirmBtn').addEventListener('click', confirmSend);
@@ -602,7 +534,6 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       connBadge.classList.remove('conn-offline');
       composeNote.textContent = '两步确认：生成预览不会发送，确认后才调用一次';
       try { await loadProviders(); } catch (error) { /* 目录失败不影响合成模式 */ }
-      toggleEndpointInputs();
       renderProviderMode();
     } catch (error) {
       goOffline();
@@ -625,10 +556,8 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     }
     appendUser(value || task);
 
-    const key = currentByokKey();
-    if (provider === 'deepseek' && key) { byokPreview(instruction); return; }
-    if (api.online && (provider === 'synthetic' || provider === 'deepseek')) { generatePreview(instruction); return; }
-    if (provider !== 'synthetic') { byokPreview(instruction); return; }
+    if (provider !== 'synthetic') { byokPreview(instruction); field.value = ''; return; }
+    if (api.online) { generatePreview(instruction); return; }
     localPreview(value || task);
     field.value = '';
   });

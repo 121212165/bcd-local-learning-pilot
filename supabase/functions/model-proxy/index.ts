@@ -1,0 +1,96 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { corsHeaders, originAllowed } from "../_shared/cors.ts";
+import { decryptSecret } from "../_shared/crypto.ts";
+import { PROVIDERS, validCustomUrl, type Provider } from "../_shared/providers.ts";
+
+const response = (body: unknown, status: number, headers: HeadersInit) => new Response(JSON.stringify(body), { status, headers: { ...Object.fromEntries(new Headers(headers)), "Content-Type": "application/json" } });
+const errorResponse = (code: string, status: number, headers: HeadersInit) => response({ error: code }, status, headers);
+
+Deno.serve(async (request) => {
+  const origin = request.headers.get("origin");
+  const cors = corsHeaders(origin);
+  if (request.method === "OPTIONS") return new Response(null, { status: originAllowed(origin) ? 204 : 403, headers: cors });
+  if (!originAllowed(origin)) return errorResponse("ORIGIN_FORBIDDEN", 403, cors);
+  if (request.method !== "POST") return errorResponse("METHOD_NOT_ALLOWED", 405, cors);
+  const url = Deno.env.get("SUPABASE_URL");
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!url || !anon || !service) return errorResponse("SERVER_CONFIG_ERROR", 500, cors);
+  if (!token) return errorResponse("AUTH_REQUIRED", 401, cors);
+  const authClient = createClient(url, anon, { global: { headers: { Authorization: `Bearer ${token}` } } });
+  const { data: authData, error: authError } = await authClient.auth.getUser();
+  if (authError || !authData.user) return errorResponse("AUTH_INVALID", 401, cors);
+  const db = createClient(url, service);
+  const owner = authData.user.id;
+  let provider = "unknown";
+  let model: string | null = null;
+  let promptChars = 0;
+  const started = Date.now();
+  let logged = false;
+  let audit: (ok: boolean, status: number, responseChars: number | null) => Promise<void> = async () => {};
+  try {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).length > 64 * 1024) return errorResponse("BODY_TOO_LARGE", 413, cors);
+    const body = JSON.parse(raw);
+    provider = body?.provider;
+    if (!provider || (!(provider in PROVIDERS) && provider !== "custom")) return errorResponse("INVALID_PROVIDER", 400, cors);
+    if (!Array.isArray(body.messages) || !body.messages.length || body.messages.some((m: any) => !m || !["system", "user", "assistant"].includes(m.role) || typeof m.content !== "string")) return errorResponse("INVALID_MESSAGES", 400, cors);
+    if (body.max_tokens !== undefined && (!Number.isInteger(body.max_tokens) || body.max_tokens < 1 || body.max_tokens > 2048)) return errorResponse("INVALID_MAX_TOKENS", 400, cors);
+    if (body.temperature !== undefined && (typeof body.temperature !== "number" || body.temperature < 0 || body.temperature > 2)) return errorResponse("INVALID_TEMPERATURE", 400, cors);
+    if (body.response_format !== undefined && (!body.response_format || typeof body.response_format !== "object")) return errorResponse("INVALID_RESPONSE_FORMAT", 400, cors);
+    model = typeof body.model === "string" && body.model.length <= 128 ? body.model : null;
+    promptChars = body.messages.reduce((n: number, m: { content: string }) => n + m.content.length, 0);
+    const { data: reservation, error: reserveError } = await db.from("model_calls").insert({ owner, provider, model, ok: false, status_code: 102, latency_ms: 0, prompt_chars: promptChars, response_chars: null }).select("id").single();
+    if (reserveError || !reservation) return errorResponse("RATE_LIMIT_UNAVAILABLE", 503, cors);
+    const cutoff = new Date(Date.now() - 3600000).toISOString();
+    const { count, error: countError } = await db.from("model_calls").select("id", { count: "exact", head: true }).eq("owner", owner).gte("created_at", cutoff);
+    if (countError) {
+      await db.from("model_calls").delete().eq("id", reservation.id);
+      return errorResponse("RATE_LIMIT_UNAVAILABLE", 503, cors);
+    }
+    if ((count ?? 0) > 20) {
+      await db.from("model_calls").delete().eq("id", reservation.id);
+      return errorResponse("RATE_LIMITED", 429, cors);
+    }
+    const reservationId = reservation.id;
+    audit = async (ok: boolean, status: number, responseChars: number | null) => {
+      if (logged) return;
+      logged = true;
+      await db.from("model_calls").update({ ok, status_code: status, latency_ms: Date.now() - started, response_chars: responseChars }).eq("id", reservationId);
+    };
+    const { data: keyRow, error: keyError } = await db.from("user_api_keys").select("ciphertext,iv,base_url").eq("owner", owner).eq("provider", provider).maybeSingle();
+    if (keyError || !keyRow) {
+      await audit(false, 404, null);
+      return errorResponse("KEY_NOT_FOUND", 404, cors);
+    }
+    let endpoint: string;
+    if (provider === "custom") {
+      if (!validCustomUrl(keyRow.base_url)) {
+        await audit(false, 400, null);
+        return errorResponse("INVALID_ENDPOINT", 400, cors);
+      }
+      endpoint = keyRow.base_url;
+    } else {
+      endpoint = PROVIDERS[provider as Exclude<Provider, "custom">].url;
+    }
+    const apiKey = await decryptSecret(keyRow.ciphertext, keyRow.iv);
+    const upstream = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model: model ?? (provider === "custom" ? "gpt-4o-mini" : PROVIDERS[provider as Exclude<Provider, "custom">].model), messages: body.messages, ...(body.max_tokens ? { max_tokens: body.max_tokens } : {}), ...(body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(body.response_format ? { response_format: body.response_format } : {}) }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!upstream.ok) {
+      await audit(false, upstream.status, null);
+      return errorResponse("PROVIDER_ERROR", 502, cors);
+    }
+    const result = await upstream.json();
+    const content = typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content : "";
+    await audit(true, 200, content.length);
+    return response({ content, usage: result.usage ?? null, provider, model: model ?? result.model ?? null, request_id: result.id ?? null }, 200, cors);
+  } catch {
+    await audit(false, 502, null);
+    return errorResponse("PROXY_FAILED", 502, cors);
+  }
+});

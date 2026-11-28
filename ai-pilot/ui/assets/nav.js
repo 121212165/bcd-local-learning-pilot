@@ -42,6 +42,7 @@
         top.append(select);
       }
     }
+    if(window.WB_AUTH&&window.WB_AUTH.mountAccount) window.WB_AUTH.mountAccount();
   }};
 
   document.addEventListener('DOMContentLoaded',function(){

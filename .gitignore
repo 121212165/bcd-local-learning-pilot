@@ -15,3 +15,5 @@ ai-pilot/runs/
 # 环境与密钥
 .env
 .env.*
+# 运行时生成的 Supabase 前端配置（含 anon key，不入库）
+ai-pilot/ui/assets/supabase-config.js

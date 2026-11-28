@@ -11,9 +11,9 @@ from supabase_store import choose_version_repo
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MAX_BODY = 65536
 CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
-       "connect-src 'self' https://jgqvyupnjaktfydwrbwt.supabase.co; img-src 'self' data:; frame-src 'self' data:; frame-ancestors 'none'; "
+       "connect-src 'self' http://127.0.0.1:55321 https://jgqvyupnjaktfydwrbwt.supabase.co; img-src 'self' data:; frame-src 'self' data:; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'self'")
-PAGES = {'/assistant-demo.html', '/workbench-demo.html', '/versions-demo.html',
+PAGES = {'/assistant-demo.html', '/workbench-demo.html', '/versions-demo.html', '/login.html',
          '/library.html', '/quiz.html', '/wrongbook.html', '/review.html', '/search.html'}
 ASSETS = {
     '/assets/app.css': 'text/css; charset=utf-8',
@@ -30,6 +30,9 @@ ASSETS = {
     '/assets/search.js': 'application/javascript; charset=utf-8',
     '/assets/versions.js': 'application/javascript; charset=utf-8',
     '/assets/assistant.js': 'application/javascript; charset=utf-8',
+    '/assets/auth.js': 'application/javascript; charset=utf-8',
+    '/assets/login.js': 'application/javascript; charset=utf-8',
+    '/assets/supabase-config.js': 'application/javascript; charset=utf-8',
 }
 
 
@@ -86,6 +89,7 @@ def create_server(database_path=None, host='127.0.0.1', port=8765):
                 self.wfile.write((ROOT/'ui'/'index.html').read_bytes())
             elif route in PAGES or route in ASSETS:
                 relative = route.lstrip('/')
+                target = ROOT / 'ui' / relative
                 content_type = ASSETS.get(route, 'text/html; charset=utf-8')
                 self.send_response(200)
                 self.send_header('Content-Type', content_type)
@@ -93,7 +97,13 @@ def create_server(database_path=None, host='127.0.0.1', port=8765):
                 self.send_header('Content-Security-Policy', CSP)
                 self.send_header('Cache-Control', 'no-store')
                 self.end_headers()
-                self.wfile.write((ROOT/'ui'/relative).read_bytes())
+                if target.exists():
+                    self.wfile.write(target.read_bytes())
+                elif route == '/assets/supabase-config.js':
+                    # 未生成运行时配置时返回空配置，避免 404 破坏页面
+                    self.wfile.write(b"window.WB_SUPABASE_CONFIG={url:'',anonKey:'',env:'unset'};\n")
+                else:
+                    self.wfile.write(b'')
             elif self.path == '/api/session':
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json; charset=utf-8')

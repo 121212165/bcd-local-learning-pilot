@@ -49,6 +49,10 @@ class ShellContractTests(unittest.TestCase):
         for page in NAV_PAGES:
             with self.subTest(page=page):
                 html = (UI / page).read_text(encoding="utf-8")
+                self.assertRegex(html, r'<script defer src="assets/auth.js"></script>')
+                auth_position = html.index('assets/auth.js')
+                nav_position = html.index('assets/nav.js')
+                self.assertLess(auth_position, nav_position)
                 self.assertRegex(html, r'<script defer src="assets/nav.js"></script>')
                 self.assertRegex(html, r'<script defer src="assets/[^\"]+\.js"></script>')
         assistant = (UI / "assistant-demo.html").read_text(encoding="utf-8")

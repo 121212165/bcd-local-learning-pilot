@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="sage">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f4ed">
+<title>登录 · 学习工作台</title>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/shell.css">
+</head>
+<body data-page="login">
+<div class="layout auth-layout">
+<aside class="side" id="appSide" aria-hidden="true"></aside>
+<main class="main auth-main">
+  <div class="auth-card">
+    <div class="auth-brand"><span class="mark">知</span><span>学习工作台</span></div>
+    <h1 id="formTitle">登录</h1>
+    <p class="auth-sub">用邮箱登录，学习进度会和账号绑定。未登录时也能浏览公开的版本记录。</p>
+    <form id="authForm" novalidate>
+      <label class="auth-field">
+        <span>邮箱</span>
+        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+      </label>
+      <label class="auth-field">
+        <span>密码</span>
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="至少 6 位" required>
+      </label>
+      <label class="auth-field" id="confirmField" hidden>
+        <span>确认密码</span>
+        <input id="confirm" name="confirm" type="password" autocomplete="new-password" placeholder="再次输入密码">
+      </label>
+      <p class="auth-return" id="returnHint" hidden></p>
+      <p class="auth-status" id="status" role="status" aria-live="polite"></p>
+      <button class="btn primary auth-submit" id="submitBtn" type="submit">登录</button>
+    </form>
+    <p class="auth-toggle">还没有账号？<button type="button" class="auth-link" id="toggleMode">注册新账号</button></p>
+    <p class="auth-foot">匿名访客只能读取公开版本；登录后才能写入并查看自己的版本。</p>
+  </div>
+</main>
+</div>
+<script defer src="assets/supabase-config.js"></script>
+<script defer src="assets/auth.js"></script>
+<script defer src="assets/login.js"></script>
+</body>
+</html>

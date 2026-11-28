@@ -11,7 +11,7 @@ from supabase_store import choose_version_repo
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MAX_BODY = 65536
 CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
-       "connect-src 'self'; img-src 'self' data:; frame-src 'self' data:; frame-ancestors 'none'; "
+       "connect-src 'self' https://jgqvyupnjaktfydwrbwt.supabase.co; img-src 'self' data:; frame-src 'self' data:; frame-ancestors 'none'; "
        "base-uri 'none'; form-action 'self'")
 PAGES = {'/assistant-demo.html', '/workbench-demo.html', '/versions-demo.html',
          '/library.html', '/quiz.html', '/wrongbook.html', '/review.html', '/search.html'}
@@ -21,6 +21,15 @@ ASSETS = {
     '/assets/data.js': 'application/javascript; charset=utf-8',
     '/assets/store.js': 'application/javascript; charset=utf-8',
     '/assets/theme.js': 'application/javascript; charset=utf-8',
+    '/assets/nav.js': 'application/javascript; charset=utf-8',
+    '/assets/workbench.js': 'application/javascript; charset=utf-8',
+    '/assets/library.js': 'application/javascript; charset=utf-8',
+    '/assets/quiz.js': 'application/javascript; charset=utf-8',
+    '/assets/wrongbook.js': 'application/javascript; charset=utf-8',
+    '/assets/review.js': 'application/javascript; charset=utf-8',
+    '/assets/search.js': 'application/javascript; charset=utf-8',
+    '/assets/versions.js': 'application/javascript; charset=utf-8',
+    '/assets/assistant.js': 'application/javascript; charset=utf-8',
 }
 
 

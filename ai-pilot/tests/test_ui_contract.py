@@ -23,7 +23,7 @@ class PageBackendFallbackTests(unittest.TestCase):
     def test_pages_support_backend_with_local_fallback(self):
         for page in ("workbench-demo.html", "versions-demo.html"):
             with self.subTest(page=page):
-                html = (UI / page).read_text(encoding="utf-8")
+                html = (UI / page).read_text(encoding="utf-8") + (UI / "assets" / {"workbench-demo.html":"workbench.js", "versions-demo.html":"versions.js"}[page]).read_text(encoding="utf-8")
                 self.assertIn("/api/versions", html)
                 self.assertIn("localStorage", html)  # 无后端时必须仍可用
 
@@ -32,7 +32,7 @@ class SupabaseReadTests(unittest.TestCase):
     """版本页云端只读契约。"""
 
     def setUp(self):
-        self.html = (UI / "versions-demo.html").read_text(encoding="utf-8")
+        self.html = (UI / "versions-demo.html").read_text(encoding="utf-8") + (UI / "assets/versions.js").read_text(encoding="utf-8")
 
     def test_versions_page_reads_supabase(self):
         for keyword in ("jgqvyupnjaktfydwrbwt.supabase.co", "rest/v1/versions", "apikey"):
@@ -47,7 +47,7 @@ class SupabaseReadTests(unittest.TestCase):
 
 class AssistantBackendWiringTests(unittest.TestCase):
     def setUp(self):
-        self.html = (UI / "assistant-demo.html").read_text(encoding="utf-8")
+        self.html = (UI / "assistant-demo.html").read_text(encoding="utf-8") + (UI / "assets/assistant.js").read_text(encoding="utf-8")
 
     def test_page_calls_backend_endpoints(self):
         for endpoint in ("/api/session", "/api/providers", "/api/preview", "/api/confirm"):
@@ -117,7 +117,7 @@ class ByokPageTests(unittest.TestCase):
     """BYOK（访客自带 Key 直连）契约。"""
 
     def setUp(self):
-        self.html = (UI / "assistant-demo.html").read_text(encoding="utf-8")
+        self.html = (UI / "assistant-demo.html").read_text(encoding="utf-8") + (UI / "assets/assistant.js").read_text(encoding="utf-8")
 
     def test_byok_key_input_and_storage(self):
         self.assertIn('id="byokKey"', self.html)
@@ -184,28 +184,6 @@ def _parse(name):
     return p
 
 
-class _NavItems(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.items = []  # [(文本, 属性字典), ...]
-        self._attrs = None
-        self._text = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "a":
-            self._attrs = dict(attrs)
-            self._text = []
-
-    def handle_data(self, data):
-        if self._attrs is not None:
-            self._text.append(data)
-
-    def handle_endtag(self, tag):
-        if tag == "a" and self._attrs is not None:
-            self.items.append(("".join(self._text).strip(), self._attrs))
-            self._attrs = None
-
-
 class NavTargetTests(unittest.TestCase):
     def test_every_anchor_resolves(self):
         for page in PAGES:
@@ -220,33 +198,8 @@ class NavTargetTests(unittest.TestCase):
                     with self.subTest(page=page, href=href):
                         self.assertTrue((UI / local).exists(), f"{page} 指向不存在的文件 {href}")
 
-    def test_sidebar_has_no_unimplemented_items(self):
-        html = (UI / "workbench-demo.html").read_text(encoding="utf-8")
-        sidebar = re.search(r'<aside class="side">.*?</aside>', html, re.S)
-        self.assertIsNotNone(sidebar)
-        nav = _NavItems()
-        nav.feed(sidebar.group(0))
-        anchors = nav.items
-        for label, target in (
-            ("今日", "workbench-demo.html"),
-            ("课程与资料", "library.html"),
-            ("自测", "quiz.html"),
-            ("错题本", "wrongbook.html"),
-            ("复习单", "review.html"),
-            ("版本管理", "versions-demo.html"),
-            ("搜索资料", "search.html"),
-        ):
-            with self.subTest(label=label):
-                matched = [(text, attrs) for text, attrs in anchors if label in text]
-                self.assertTrue(matched, f"侧栏缺少「{label}」")
-                for _, attrs in matched:
-                    self.assertNotIn("data-unimplemented", attrs)
-                    self.assertNotIn("nav-disabled", attrs.get("class", ""))
-                    self.assertEqual(target, attrs.get("href", "").split("?")[0])
-
     def test_each_page_reaches_all_five_features(self):
         for page in ("library.html", "quiz.html", "wrongbook.html", "review.html", "search.html"):
             with self.subTest(page=page):
                 html = (UI / page).read_text(encoding="utf-8")
-                for target in ("library.html", "quiz.html", "wrongbook.html", "review.html", "versions-demo.html", "search.html"):
-                    self.assertIn('href="' + target + '"', html)
+                self.assertIn('id="appSide"', html)

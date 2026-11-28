@@ -30,9 +30,9 @@
 :root[data-theme="rose"] .book{background:#efe2d8;color:#7a6150}:root[data-theme="rose"] .avatar{background:#e4cdbf;color:#52403a}
 </style>
 </head>
-<body>
+<body data-page="workbench">
 <div class="layout">
-<aside class="side"><div class="brand"><span class="mark">知</span><span>学习工作台</span></div><div><div class="nav-label">学习空间</div><nav class="nav"><a class="active" href="workbench-demo.html" aria-current="page"><span class="ico">◷</span>今日</a><a href="library.html"><span class="ico">▤</span>课程与资料</a><a href="quiz.html"><span class="ico">◇</span>自测</a><a href="wrongbook.html"><span class="ico">↺</span>错题本</a><a href="review.html"><span class="ico">▣</span>复习单</a></nav></div><div><div class="nav-label">整理</div><nav class="nav"><a href="versions-demo.html" target="_blank" rel="noopener"><span class="ico">▤</span>版本管理</a><a href="search.html"><span class="ico">⌕</span>搜索资料</a></nav></div><div class="side-foot">本机学习空间<br>进度自动保存 · 不用打卡</div></aside>
+<aside class="side" id="appSide"></aside>
 <main class="main" id="today"><header class="topbar"><div class="crumb">学习空间　/　今日</div><div class="top-actions"><select id="themeSelect" class="theme-select" aria-label="选择界面样式"><option value="sage">书页绿</option><option value="blue">静谧蓝</option><option value="rose">暖沙粉</option></select><a class="search" href="search.html" aria-label="搜索资料">⌕　搜索资料　<small>Ctrl K</small></a><span class="avatar" aria-label="学习者">林</span></div></header>
 <div class="content"><section class="intro"><div><div class="eyebrow">Friday · Study desk</div><h1>今天，从一道题开始。</h1><p>进度会自然留下来。接着上次的思路，继续往前一点。</p></div><div class="date" id="todayDate">今天</div></section>
 <section class="hero"><article class="card continue"><div class="eyebrow" id="continueEyebrow">继续上次 · PHARMACOLOGY</div><h2 id="continueTitle">药理学 · 药动学</h2><p id="continueMeta">从第一章开始，先做一组自测。</p><button class="primary" id="continueBtn" data-href="quiz.html?subject=pharm">开始学习 <span aria-hidden="true">→</span></button></article><article class="card stats"><div class="stats-head"><span>你的学习节奏</span><b>● 本机已保存</b></div><div class="stats-grid"><div class="stat"><strong id="statAnswered">0</strong><span>累计已答</span></div><div class="stat"><strong id="statAccuracy">0%</strong><span>累计正确率</span></div><div class="stat"><strong id="statWrong">0</strong><span>待复习</span></div><div class="stat"><strong id="statToday">0</strong><span>今日已答</span></div></div></article></section>
@@ -41,76 +41,10 @@
 <section><div class="section-title"><h2>轻量学习助手</h2></div><article class="card assist"><div class="assist-top"><h3>把手边材料变成复习内容</h3><span class="optional">可选 · 阶段4</span></div><p>沿用当前课程资料，整理知识点、生成自测题或复习卡。先预览材料范围，再决定是否继续。</p><a class="assist-link" href="assistant-demo.html">打开学习助手工作区　→</a><small class="assist-note">阶段4能力：聊天、版本预览、独立版本管理（DEMO）</small></article></section></div>
 <section id="joined"><div class="section-title"><h2>已加入工作台的版本</h2><a href="versions-demo.html" target="_blank" rel="noopener">打开版本管理　↗</a></div><article class="card"><p class="joined-empty" id="joinedEmpty">还没有从版本管理加入的版本。打开版本管理，选择版本后点「加入学习工作台」。</p><ul class="joined-list" id="joinedList" hidden></ul></article></section><section class="limits" id="limitsBox" aria-labelledby="limitsTitle"><h2 id="limitsTitle">本 DEMO 未实现</h2><ul class="limits-list"><li><span class="limits-tag">未实现</span><span>真实模型生成：当前学习助手只输出页面内合成示例，未接入任何模型 API</span></li><li><span class="limits-tag">未实现</span><span>服务端持久化：学习进度与版本仅存本机 localStorage，刷新换设备不保留</span></li><li><span class="limits-tag">未实现</span><span>真实资料搜索：搜索按钮只提示，未接入检索</span></li><li><span class="limits-tag">未实现</span><span>真实「加入学习工作台」落库：当前只在浏览器本地记录</span></li><li><span class="limits-tag">未实现</span><span>账户与权限：无登录、无多用户隔离</span></li></ul><p class="limits-foot">全部数据仅留在本机浏览器，不发送到任何服务。</p></section>
 </div></main></div>
-<nav class="mobile-nav" aria-label="主导航"><a class="active" href="workbench-demo.html"><span class="ico">◷</span>今日</a><a href="library.html"><span class="ico">▤</span>课程</a><a href="quiz.html"><span class="ico">◇</span>自测</a><a href="review.html"><span class="ico">↺</span>复习</a></nav><div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="assets/data.js"></script>
-<script src="assets/store.js"></script>
-<script>
-(()=>{'use strict';const toast=document.getElementById('toast');let timer;function notify(message){toast.textContent=message;toast.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>toast.classList.remove('show'),2600)}document.querySelectorAll('[data-toast]').forEach(button=>button.addEventListener('click',()=>notify(button.dataset.toast)));document.getElementById('continueBtn').addEventListener('click',()=>{const btn=document.getElementById('continueBtn');location.href=btn.dataset.href||'quiz.html?subject=pharm'});const searchBtn=document.getElementById('searchBtn');if(searchBtn)searchBtn.addEventListener('click',()=>{location.href='search.html'});const themeSelect=document.getElementById('themeSelect');let savedTheme='sage';try{savedTheme=localStorage.getItem('learning-demo-theme');if(!['sage','blue','rose'].includes(savedTheme))savedTheme='sage'}catch(error){savedTheme='sage'}document.documentElement.dataset.theme=savedTheme;themeSelect.value=savedTheme;themeSelect.addEventListener('change',()=>{document.documentElement.dataset.theme=themeSelect.value;try{localStorage.setItem('learning-demo-theme',themeSelect.value)}catch(error){}});new MutationObserver(()=>{const want=themeSelect.value;if(document.documentElement.dataset.theme!==want)document.documentElement.dataset.theme=want}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();location.href='search.html'}});const joinedList=document.getElementById('joinedList'),joinedEmpty=document.getElementById('joinedEmpty');async function loadVersions(){try{const response=await fetch('/api/versions',{headers:{'Accept':'application/json'}});if(!response.ok)throw new Error('api_unavailable');const data=await response.json();const list=Array.isArray(data&&data.items)?data.items:[];return list.map(item=>({version:item.version,title:item.title,addedAt:item.created_at}))}catch(error){let items=[];try{items=JSON.parse(localStorage.getItem('learning-workbench-items')||'[]')}catch(error){items=[]}return Array.isArray(items)?items:[]}}async function renderJoined(){const items=await loadVersions();joinedList.textContent='';if(!items.length){joinedList.hidden=true;joinedEmpty.hidden=false;joinedEmpty.textContent='还没有从版本管理加入的版本。打开版本管理，选择版本后点「加入学习工作台」。';return}joinedEmpty.hidden=true;joinedList.hidden=false;items.slice().reverse().forEach(item=>{const li=document.createElement('li');const name=document.createElement('b');name.textContent=(item.version||'版本')+' · '+(item.title||'未命名版本');const meta=document.createElement('small');const when=item.addedAt?new Date(item.addedAt):null;meta.textContent=when&&!isNaN(when)?'加入于 '+when.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'本机记录';li.append(name,meta);joinedList.append(li)})}renderJoined();window.addEventListener('storage',event=>{if(event.key==='learning-workbench-items')renderJoined()});window.addEventListener('focus',renderJoined);document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderJoined()})})();
-</script>
-<script>
-(()=>{
-'use strict';
-const store=window.WB_STORE;
-if(!store)return;
-const subjects=window.WB_DATA.subjects;
-const WEEK=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
-const now=new Date();
-document.getElementById('todayDate').textContent=now.getFullYear()+' 年 '+(now.getMonth()+1)+' 月 '+now.getDate()+' 日　·　'+WEEK[now.getDay()];
-
-const all=store.overall();
-document.getElementById('statAnswered').textContent=all.answered;
-document.getElementById('statAccuracy').textContent=all.accuracy+'%';
-document.getElementById('statWrong').textContent=all.wrong;
-document.getElementById('statToday').textContent=all.today;
-
-const last=store.lastAnswer();
-if(last){
-  const subject=store.subjectById(last.subject);
-  const found=store.questionById(last.qid);
-  if(subject&&found){
-    document.getElementById('continueEyebrow').textContent='继续上次 · '+(subject.short||subject.name);
-    document.getElementById('continueTitle').textContent=subject.name+' · '+found.question.chapter;
-    document.getElementById('continueMeta').textContent='上次做到「'+found.question.chapter+'」，接着往下做一组。';
-    const next=store.nextQuestionId(last.subject)||last.qid;
-    const btn=document.getElementById('continueBtn');
-    btn.dataset.href='quiz.html?subject='+encodeURIComponent(last.subject)+'&q='+encodeURIComponent(next);
-    btn.innerHTML='继续学习 <span aria-hidden="true">→</span>';
-  }
-}
-
-document.getElementById('subjectGrid').innerHTML=subjects.map(subject=>{
-  const p=store.progressOf(subject.id);
-  const chapters=subject.chapters.length;
-  return '<article class="card subject">'+
-    '<div class="subject-top"><h3>'+subject.name+'</h3><small>'+(p.done?'已答 '+p.done+' 题':'尚未开始')+'</small></div>'+
-    '<p>'+subject.intro+'</p>'+
-    '<div class="progress"><i style="width:'+p.percent+'%"></i></div>'+
-    '<div class="subject-foot"><span>已答 '+p.done+' / '+p.total+' 题</span><span>'+p.percent+'%</span></div>'+
-    '<a class="assist-link" style="margin-top:10px;display:inline-block" href="library.html?subject='+subject.id+'">'+chapters+' 个章节 · 查看资料 →</a>'+
-  '</article>';
-}).join('');
-
-const rows=store.recentAnswers(3);
-if(rows.length){
-  document.getElementById('recentRows').innerHTML=rows.map(row=>{
-    const when=new Date(row.ts).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
-    return '<div class="recent-row"><div class="book">'+(row.correct?'✓':'✗')+'</div>'+
-      '<div><b>'+row.subjectName+' · '+row.chapter+'</b><small>'+(row.correct?'答对':'答错')+'　·　'+when+'</small></div>'+
-      '<a class="assist-link" href="quiz.html?subject='+encodeURIComponent(row.subject)+'&q='+encodeURIComponent(row.qid)+'">重做</a></div>';
-  }).join('');
-}
-
-document.getElementById('limitsBox').innerHTML='<h2 id="limitsTitle">当前能力与边界</h2><ul class="limits-list">'+
-  [['已实现','课程资料：三门课 14 个章节的结构化知识点，支持搜索与跳转自测'],
-   ['已实现','自测与错题：答题即时判分，错题自动进入错题本，可标记已掌握'],
-   ['已实现','复习单：按科目与章节汇总错题，可隐藏解析并打印'],
-   ['已实现','搜索资料：全站搜索课程、题目、错题与页面入口'],
-   ['已实现','版本管理：Supabase 匿名只读，版本可加入本机学习工作台'],
-   ['部分','学习助手：合成模式可用；BYOK 直连需自备 Key 并人工确认'],
-   ['未实现','账户与登录：进度、错题与审核状态只在本机浏览器，换设备不保留'],
-   ['未实现','云端写入：匿名只能读 Supabase，提交版本需登录（下一版）']]
-  .map(item=>'<li><span class="limits-tag">'+item[0]+'</span><span>'+item[1]+'</span></li>').join('')+
-  '</ul><p class="limits-foot">学习进度、错题与审核状态仅保存在本机浏览器。</p>';
-})();
-</script>
+<nav class="mobile-nav" id="appMobile" aria-label="主导航"></nav><div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script defer src="assets/data.js"></script>
+<script defer src="assets/store.js"></script>
+<script defer src="assets/theme.js"></script>
+<script defer src="assets/nav.js"></script>
+<script defer src="assets/workbench.js"></script>
 </body></html>

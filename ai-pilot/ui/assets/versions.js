@@ -2,7 +2,7 @@
 const KEY='learning-workbench-items';
 const SUPABASE_URL='https://jgqvyupnjaktfydwrbwt.supabase.co';
 const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpncXZ5dXBuamFrdGZ5ZHdyYnd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3ODIxMTMsImV4cCI6MjExMTM1ODExM30.XT2OMKCgAzQj8X_fjJaUXrB9m8jWDXpRU8B0lPZN2mc';
-const SUPABASE_VERSIONS_URL=SUPABASE_URL+'/rest/v1/versions?select=version,title,body,created_at&order=id.desc';
+const SUPABASE_VERSIONS_URL=SUPABASE_URL+'/rest/v1/versions?select=id,version,title,body,created_at&order=id.desc';
 const versions=[
   {id:'v4',title:'药物代谢 · 定稿候选',time:'今天 14:36',snapshot:'输入快照 #a3（讲义第 3 章 + 核对意见）',status:'待审核',
    def:'药物代谢（生物转化）是机体将药物转变为极性更高、更易排泄的代谢物的过程，肝脏是主要场所，肠道、肺与肾参与少量转化；代谢既可灭活药物，也可能生成活性代谢物。',
@@ -51,16 +51,21 @@ function formatCloudTime(value){
 }
 function applyCloudVersions(rows){
   const mapped=rows.map((row,index)=>{
-    const id=row.version?String(row.version):'v'+(rows.length-index);
+    const id=row.id!=null?String(row.id):(row.version?String(row.version):'unknown-'+index);
+    const local=row.__local===true;
     return {
       id,
-      title:row.title||'云端版本 '+id,
+      stableId:row.id!=null?String(row.id):String(id),
+      version:row.version||String(id),
+      title:row.title||(local?'本机版本 ':'云端版本 ')+id,
+      source:local?'local-server':'unknown',
+      body:typeof row.body==='string'?row.body:'',
       time:formatCloudTime(row.created_at),
-      snapshot:'云端只读记录 · '+formatCloudTime(row.created_at),
+      snapshot:(local?'服务端记录':'云端只读记录')+' · '+formatCloudTime(row.created_at),
       status:'待审核',
-      def:row.body||'（云端记录未提供正文）',
-      first:'云端记录未提供该段落。',
-      check:'云端记录未提供该段落。',
+      def:row.body||'（该记录未提供正文）',
+      first:'该记录未提供该段落。',
+      check:'该记录未提供该段落。',
       diff:[]
     };
   });
@@ -70,50 +75,67 @@ function applyCloudVersions(rows){
 }
 function setDataSource(kind){
   const cloud=kind==='cloud';
-  const label=cloud?'数据来自云端 Supabase':'本地数据 · 云端为空或不可达';
+  const api=kind==='api';
+  const label=cloud?'数据来自云端 Supabase':(api?'数据来自本机学习服务':'本地数据 · 云端为空或不可达');
   document.getElementById('dataSource').textContent=label;
   document.getElementById('listFoot').replaceChildren('共 '+versions.length+' 个版本',document.createElement('br'),label);
   document.getElementById('sourceHint').textContent=cloud
     ?'数据来源：云端 Supabase（匿名只读，写入需要登录）'
-    :'数据来源：本机 localStorage（云端为空或不可达）';
+    :(api?'数据来源：本机学习服务 /api/versions（与版本来源接口同一数据源）':'数据来源：本机 localStorage（云端为空或不可达）');
 }
 
-async function loadVersions(){
-  const cloud=await fetchCloudVersions();
-  if(cloud.length){
-    applyCloudVersions(cloud);
-    setDataSource('cloud');
-    renderList();
-    return loadItems();
-  }
-  setDataSource('local');
+async function fetchLocalVersions(){
   try{
-    const response=await fetch('/api/versions',{headers:{'Accept':'application/json'}});
-    if(!response.ok)throw new Error('api_unavailable');
+    const response=await fetch('/api/versions',{headers:{Accept:'application/json'}});
+    if(!response.ok)return [];
     const data=await response.json();
-    const list=Array.isArray(data&&data.items)?data.items:[];
-    return list.map(item=>({version:item.version,title:item.title,addedAt:item.created_at}));
-  }catch(error){
-    return loadItems();
+    return (Array.isArray(data&&data.items)?data.items:[]).map(row=>Object.assign({},row,{__local:true}));
+  }catch(error){return[]}
+}
+async function loadVersions(){
+  const local=await fetchLocalVersions();
+  const cloud=local.length?[]:await fetchCloudVersions();
+  const rows=local.length?local:cloud;
+  if(rows.length){
+    applyCloudVersions(rows);
+    await Promise.all(versions.map(loadProvenance));
+    setDataSource(local.length?'api':'cloud');
+    renderList();
+  }else{
+    setDataSource('local');
   }
+  return loadItems();
 }
 async function saveVersion(record){
-  const next=items.filter(item=>item&&item.version!==record.version).concat(record);
+  if(isAdded(record.stableId))return 'local';
+  const next=items.concat(record);
   if(!saveItems(next))return 'failed';
-  if(window.WB_SYNC&&window.WB_AUTH&&window.WB_AUTH.session()){
-    const synced=await window.WB_SYNC.pushVersion(record);
-    return synced?'local':'pending';
-  }
-  return 'local';
+  if(!(window.WB_SYNC&&window.WB_AUTH&&window.WB_AUTH.session()))return 'local';
+  const synced=await window.WB_SYNC.pushVersion(record);
+  const target=items.find(item=>item&&item.stableId===record.stableId);
+  if(target){target.synced=synced;target.source=synced?'cloud':'local';saveItems(items);}
+  return synced?'cloud':'pending';
+}
+async function loadProvenance(version){
+  if(!/^\d+$/.test(String(version.stableId)))return;
+  try{
+    const response=await fetch('/api/version-provenance?version_id='+encodeURIComponent(version.stableId));
+    if(!response.ok)return;
+    const data=await response.json();
+    const record=Array.isArray(data.items)?data.items[0]:data;
+    if(record&&record.origin_kind){
+      version.source=record.origin_kind;
+      version.provider=record.provider||version.provider;
+      version.model=record.model||version.model;
+    }
+  }catch(error){}
 }
 
 function loadItems(){
   try{
     const raw=localStorage.getItem(KEY);
     if(raw===null){
-      const seed=[{version:'v2',title:'药物代谢 · 结构调整',addedAt:'2026-11-26T20:12:00+08:00'}];
-      localStorage.setItem(KEY,JSON.stringify(seed));
-      return seed;
+      return [];
     }
     const parsed=JSON.parse(raw);
     return Array.isArray(parsed)?parsed:[];
@@ -124,15 +146,11 @@ function loadItems(){
 function saveItems(next){
   try{
     localStorage.setItem(KEY,JSON.stringify(next));items=next;
-    if(window.WB_SYNC&&window.WB_AUTH&&window.WB_AUTH.session()){
-      const record=next[next.length-1];
-      if(record)window.WB_SYNC.pushVersion(record).then(ok=>{if(!ok)notify('已存本机，待同步')});
-    }
     return true
   }catch(error){return false}
 }
 function isAdded(id){
-  return items.some(item=>item&&item.version===id);
+  return items.some(item=>item&&item.stableId===id);
 }
 function currentVersion(){
   return versions.find(version=>version.id===state.current)||versions[0];
@@ -143,7 +161,7 @@ function previousVersion(){
 }
 function displayStatus(version){
   if(state.reviewed[version.id])return '已审核';
-  if(isAdded(version.id))return '已加入工作台';
+  if(isAdded(version.stableId||version.id))return '已加入工作台';
   return version.status;
 }
 
@@ -168,6 +186,12 @@ function announce(message){
   liveTimer=setTimeout(()=>{live.textContent=message},30);
 }
 
+function splitSentences(text){return text.split(/(?<=[。！？.!?；;\n])/).map(value=>value.trim()).filter(Boolean)}
+function appendDiffLine(type,value){
+  const row=document.createElement('div');row.className='diff-line '+type;
+  const sign=document.createElement('span');sign.className='sign';sign.textContent=type==='plus'?'+':'-';
+  const text=document.createElement('span');text.textContent=value;row.append(sign,text);diffBox.append(row);
+}
 function renderDiff(){
   diffBox.hidden=!state.diffOpen;
   diffBox.replaceChildren();
@@ -187,17 +211,14 @@ function renderDiff(){
   }
   head.textContent=previous.id+' → '+version.id+' 差异';
   diffBox.append(head);
-  version.diff.forEach(line=>{
-    const row=document.createElement('div');
-    row.className='diff-line '+(line.type==='plus'?'plus':'minus');
-    const sign=document.createElement('span');
-    sign.className='sign';
-    sign.textContent=line.type==='plus'?'+':'-';
-    const text=document.createElement('span');
-    text.textContent=line.text;
-    row.append(sign,text);
-    diffBox.append(row);
-  });
+  const before=splitSentences(previous.body||[previous.def,previous.first,previous.check].join('\n'));
+  const after=splitSentences(version.body||[version.def,version.first,version.check].join('\n'));
+  const beforeSet=new Set(before),afterSet=new Set(after);
+  after.filter(sentence=>!beforeSet.has(sentence)).forEach(sentence=>appendDiffLine('plus',sentence));
+  before.filter(sentence=>!afterSet.has(sentence)).forEach(sentence=>appendDiffLine('minus',sentence));
+  if(before.join('')===after.join('')){
+    const empty=document.createElement('p');empty.className='diff-empty';empty.textContent='正文没有句子差异。';diffBox.append(empty);
+  }
 }
 
 function renderList(){
@@ -247,7 +268,30 @@ function renderList(){
 
 function render(){
   const version=currentVersion();
+  const body=version.body||'';
+  const isHtml=/<\s*[a-z][^>]*>/i.test(body);
+  const preview=document.getElementById('htmlPreview');
+  if(preview){
+    preview.hidden=!isHtml;
+    if(isHtml&&window.WB_RENDER)window.WB_RENDER.previewInto(preview,body);
+  }
+  const textBody=document.getElementById('textBodySection');
+  if(textBody)textBody.hidden=isHtml||!body;
+  const safeBody=document.getElementById('versionBody');
+  if(safeBody)safeBody.textContent=body;
+  const htmlSection=document.getElementById('htmlBodySection');
+  if(htmlSection)htmlSection.hidden=!isHtml;
+  const hasBody=Boolean(body);
+  ['secDefSection','secFirstSection','secCheckSection'].forEach(id=>{
+    const section=document.getElementById(id);
+    if(section)section.hidden=hasBody;
+  });
   document.getElementById('previewTitle').textContent=version.title;
+  const sourceLabel=version.source==='model'||version.source==='generated'
+    ?'模型生成'+(version.provider?' · '+version.provider:'')+(version.model?' · '+version.model:'')
+    :(version.source==='manual'?'手工编辑':(version.source==='local-server'?'服务端记录（来源未登记）':'来源未解析'));
+  const sourceNote=document.getElementById('previewSource');
+  if(sourceNote)sourceNote.textContent='来源：'+sourceLabel;
   document.getElementById('previewMeta').textContent='版本 '+version.id+'　·　'+version.time+'　·　'+version.snapshot;
   document.getElementById('secDef').textContent=version.def;
   document.getElementById('secFirst').textContent=version.first;
@@ -260,9 +304,10 @@ function render(){
 
   renderList();
 
-  const added=isAdded(version.id);
+  const added=isAdded(version.stableId||version.id);
   addBtn.disabled=added;
-  addBtn.textContent=added?'已加入学习工作台 ✓':'加入学习工作台';
+  const addedRecord=items.find(item=>item&&item.stableId===(version.stableId||version.id));
+  addBtn.textContent=!added?'加入学习工作台':(addedRecord&&addedRecord.synced===false?'已加入 · 待云端同步':'已加入学习工作台 ✓');
   backLink.hidden=!added;
 
   const reviewed=Boolean(state.reviewed[version.id]);
@@ -304,15 +349,19 @@ compareBtn.addEventListener('click',()=>{
 
 addBtn.addEventListener('click',async()=>{
   const version=currentVersion();
-  if(isAdded(version.id))return;
+  if(isAdded(version.stableId||version.id))return;
   addBtn.disabled=true;
-  const record={version:version.id,title:version.title,addedAt:new Date().toISOString()};
+  const record={stableId:version.stableId||version.id,versionId:version.id,version:version.version||version.id,title:version.title,source:version.source||'unknown',addedAt:new Date().toISOString()};
   const result=await saveVersion(record);
   render();
-  if(result==='pending'){
-    notify('已存本机，待同步');announce('版本 '+version.id+' 已存本机，待同步');
+  if(result==='cloud'){
+    notify('已加入学习工作台，并同步到云端账户');
+    announce('版本 '+version.id+' 已加入学习工作台并同步到云端');
+  }else if(result==='pending'){
+    notify('已存本机，云端同步待重试');
+    announce('版本 '+version.id+' 已加入本机学习工作台，云端同步待重试');
   }else if(result==='local'){
-    notify('已加入本机学习工作台');
+    notify('已加入本机学习工作台（未登录，仅本机）');
     announce('版本 '+version.id+' 已加入本机学习工作台');
   }else{
     addBtn.disabled=false;

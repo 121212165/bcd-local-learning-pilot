@@ -24,8 +24,9 @@ class PageBackendFallbackTests(unittest.TestCase):
         for page in ("workbench-demo.html", "versions-demo.html"):
             with self.subTest(page=page):
                 html = (UI / page).read_text(encoding="utf-8") + (UI / "assets" / {"workbench-demo.html":"workbench.js", "versions-demo.html":"versions.js"}[page]).read_text(encoding="utf-8")
-                self.assertIn("/api/versions", html)
-                self.assertIn("localStorage", html)  # 无后端时必须仍可用
+                self.assertIn("localStorage", html)  # 本机工作台记录可用
+        versions = (UI / "assets" / "versions.js").read_text(encoding="utf-8")
+        self.assertIn("rest/v1/versions", versions)
 
 
 class SupabaseReadTests(unittest.TestCase):
@@ -43,6 +44,16 @@ class SupabaseReadTests(unittest.TestCase):
     def test_versions_page_has_no_service_key(self):
         self.assertNotIn("service_role", self.html)
         self.assertNotIn("sb_secret_", self.html)
+
+    def test_stable_id_provenance_and_safe_body_diff_contract(self):
+        for value in ("/api/version-provenance?version_id=", "stableId", "source:local?'local-server':'unknown'", "versionId:version.id", "version:version.version", "textContent", "splitSentences", "WB_RENDER.previewInto"):
+            with self.subTest(value=value):
+                self.assertIn(value, self.html)
+        self.assertIn("/^\\d+$/.test(String(version.stableId))", self.html)
+        self.assertNotIn("if(version.source==='unknown')return", self.html)
+        self.assertIn('id="versionBody"', self.html)
+        self.assertIn('id="htmlPreview"', self.html)
+        self.assertIn('sandbox=""', self.html)
 
 
 class AssistantBackendWiringTests(unittest.TestCase):
@@ -145,6 +156,22 @@ class ByokPageTests(unittest.TestCase):
         for provider_id, (attrs, label) in options.items():
             with self.subTest(provider=provider_id):
                 self.assertNotIn("disabled", attrs, "所有供应商应可供选择")
+
+    def test_model_candidate_is_sanitized_preview_and_saved_with_provenance(self):
+        for contract in ("WB_RENDER", "normalize", "sanitize", "previewInto", "/api/versions", "/api/version-provenance", "origin_kind", "template_id", "prompt_id"):
+            with self.subTest(contract=contract):
+                self.assertIn(contract, self.html)
+        self.assertIn("WB_MODEL.chat", self.html)
+        self.assertIn("body: candidate.html", self.html)
+        self.assertIn("version_id", self.html)
+        for requirement in ("normalizeModelOutput", "sanitizeHtml", "previewInto($(\'modelPreview\')", "composePrompt", "promptSelect", "templateSelect", "selectVersion(nextId)", "versionData[nextId]"):
+            with self.subTest(requirement=requirement):
+                self.assertIn(requirement, self.html)
+        self.assertNotIn("template_id: 'learning-html-v1'", self.html)
+        self.assertNotIn("prompt_id: 'assistant-byok-v1'", self.html)
+        self.assertIn("正文已保存，但来源信息保存失败", self.html)
+        self.assertIn("refreshVersions", self.html)
+        self.assertIn("provenance.id", self.html)
 
     def test_no_key_literal(self):
         found = re.search(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{8,}", self.html)

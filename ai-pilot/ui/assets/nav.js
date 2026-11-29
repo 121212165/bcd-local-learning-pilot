@@ -20,7 +20,7 @@
   window.WB_NAV={mount:function(options){
     var active=(options&&options.active)||'';
     var side=document.getElementById('appSide');
-    if(side){
+    if(side&&!side.children.length){
       side.className='side';
       side.innerHTML='<a class="brand" href="workbench-demo.html"><span class="mark">知</span><span>学习工作台</span></a>'+
         '<div><div class="nav-label">学习空间</div><nav class="nav" aria-label="学习空间">'+links(items.slice(0,5),active)+'</nav></div>'+
@@ -30,7 +30,7 @@
     var mobile=document.getElementById('appMobile');
     if(mobile){
       mobile.className='mobile-nav';
-      mobile.innerHTML=links([items[0],items[1],items[2],items[4],items[9]],active);
+      mobile.innerHTML=links([items[0],items[1],items[2],items[4],items[7]],active);
     }
     if(!document.getElementById('themeSelect')){
       var top=document.querySelector('.top-actions,.top-right,.topbar,.top');

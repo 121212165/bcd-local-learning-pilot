@@ -83,8 +83,19 @@
         localStorage.setItem('lwb:reviewed:v1', JSON.stringify(reviewed));
         var localItems = [];
         try { localItems = JSON.parse(localStorage.getItem('learning-workbench-items') || '[]'); } catch (e) {}
+        if (!Array.isArray(localItems)) localItems = [];
+        localItems.forEach(function (item) {
+          if (item && !item.stableId && /^\d+$/.test(String(item.version))) item.stableId = String(item.version);
+        });
         sets[3].forEach(function (r) {
-          if (!localItems.some(function (item) { return item.version === r.version_id; })) localItems.push({ version:r.version_id, title:r.title, addedAt:r.added_at });
+          var stable = String(r.version_id);
+          var existing = null;
+          localItems.forEach(function (item) { if (item && item.stableId === stable) existing = item; });
+          if (!existing) {
+            localItems.push({ stableId:stable, version:stable, title:r.title, source:'cloud', synced:true, addedAt:r.added_at });
+          } else if (existing.synced !== true) {
+            existing.source = 'cloud'; existing.synced = true;
+          }
         });
         localStorage.setItem('learning-workbench-items', JSON.stringify(localItems));
         window.WB_SYNC_VERSIONS = sets[3];
@@ -94,7 +105,7 @@
     pushAnswer: function (subject, qid, chosen, correct) { return syncCall('answer', { subject:subject, qid:qid, chosen:chosen, correct:correct, answered_at:new Date().toISOString() }); },
     pushMaster: function (qid) { return syncCall('master', { qid:qid, mastered_at:new Date().toISOString() }); },
     pushReview: function (version_id) { return syncCall('review', { version_id:version_id, reviewed_at:new Date().toISOString() }); },
-    pushVersion: function (record) { return syncCall('version', { version_id:record.version, title:record.title, added_at:record.addedAt }); },
+    pushVersion: function (record) { return syncCall('version', { version_id:record.stableId || record.version, title:record.title, added_at:record.addedAt }); },
     removeMaster: function (qid) { return syncCall('removeMaster', { qid:qid }); }
   };
   window.WB_SYNC = api;

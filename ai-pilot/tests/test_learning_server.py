@@ -1,6 +1,7 @@
 import http.client
 import json
 import pathlib
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -105,6 +106,31 @@ class ServerTests(unittest.TestCase):
                               {'version': 'v1', 'title': '药物代谢', 'body': '示例正文', 'extra': 'x'})[0]
         self.assertEqual(400, status)
         self.assertEqual([], self.request('GET', '/api/versions')[2]['items'])
+
+    def test_version_provenance_read_write_contract(self):
+        version = self.request('POST', '/api/versions', {'version':'v1','title':'标题','body':'正文'})[2]
+        version_id = version['id']
+        saved = self.request('POST', '/api/version-provenance', {
+            'version_id': version_id, 'origin_kind': 'generated', 'template_id': 'card-v1',
+            'prompt_id': 'recall', 'model': 'm1', 'provider': 'deepseek', 'status': 'draft'})
+        self.assertEqual(201, saved[0])
+        self.assertEqual(version_id, saved[2]['version_id'])
+        listed = self.request('GET', '/api/version-provenance?version_id=' + str(version_id))
+        self.assertEqual(200, listed[0])
+        self.assertEqual([saved[2]], listed[2]['items'])
+        self.assertEqual(400, self.request('GET', '/api/version-provenance?version_id=invalid')[0])
+        self.assertEqual(400, self.request('POST', '/api/version-provenance', {
+            'version_id': version_id, 'origin_kind': 'generated', 'api_key': 'never-accepted'})[0])
+
+    def test_version_provenance_get_storage_error_is_sanitized(self):
+        original = self.server.workflow.store.list_version_provenance
+        self.server.workflow.store.list_version_provenance = lambda _version_id: (_ for _ in ()).throw(sqlite3.OperationalError('storage detail'))
+        try:
+            status, _, body = self.request('GET', '/api/version-provenance?version_id=1')
+        finally:
+            self.server.workflow.store.list_version_provenance = original
+        self.assertEqual(502, status)
+        self.assertEqual({'error': 'storage_error'}, body)
 
 
 if __name__ == '__main__':

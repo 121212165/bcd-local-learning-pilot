@@ -110,6 +110,17 @@ class StoreTests(unittest.TestCase):
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             self.assertEqual(sum(pool.map(consume, range(8))), 1)
 
+    def test_version_provenance_references_stable_version_id_and_excludes_secrets(self):
+        version = self.store.add_version("v1", "标题", "正文")
+        record = self.store.add_version_provenance(
+            version["id"], "generated", source_version_id=version["id"], template_id="card-v1",
+            prompt_id="recall", model="m1", provider="deepseek", status="draft")
+        self.assertEqual(version["id"], record["version_id"])
+        self.assertEqual([record], self.store.list_version_provenance(version["id"]))
+        self.assertNotIn("api_key", json.dumps(record))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.add_version_provenance(999, "generated")
+
     def test_audit_only_hashes_and_typed_metadata(self):
         secret = "BODY-AND-API-KEY-DO-NOT-LOG"
         self.store.append_node("s1", "input", {"text": secret})

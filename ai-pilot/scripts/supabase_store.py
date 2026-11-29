@@ -9,7 +9,9 @@ import urllib.error
 import urllib.request
 
 TABLE = "versions"
-SELECT = "version,title,body,created_at"
+PROVENANCE_TABLE = "version_provenance"
+SELECT = "id,version,title,body,created_at"
+PROVENANCE_SELECT = "version_id,origin_kind,source_version_id,template_id,prompt_id,model,provider,status,created_at"
 TIMEOUT = 15
 
 
@@ -81,6 +83,7 @@ class SupabaseVersions:
         items = json.loads(raw.decode("utf-8")) if raw else []
         return [
             {
+                "id": item.get("id"),
                 "version": item.get("version", ""),
                 "title": item.get("title", ""),
                 "body": item.get("body", ""),
@@ -88,6 +91,36 @@ class SupabaseVersions:
             }
             for item in items
         ]
+
+    def add_version_provenance(self, version_id, origin_kind, *, source_version_id=None, template_id=None,
+                               prompt_id=None, model=None, provider=None, status="draft"):
+        payload = {
+            "version_id": version_id,
+            "origin_kind": origin_kind,
+            "source_version_id": source_version_id,
+            "template_id": template_id,
+            "prompt_id": prompt_id,
+            "model": model,
+            "provider": provider,
+            "status": status,
+        }
+        body = json.dumps(payload, ensure_ascii=False)
+        url = self.base_url + "/rest/v1/" + PROVENANCE_TABLE
+        result_status, raw = self._http("POST", url, self._headers("return=representation"), body)
+        if result_status >= 300:
+            raise SupabaseError("supabase_http_%d" % result_status)
+        records = json.loads(raw.decode("utf-8")) if raw else []
+        return records[0] if records else None
+
+    def list_version_provenance(self, version_id):
+        from urllib.parse import quote
+        query = "?select=%s&version_id=eq.%s&order=created_at.desc" % (
+            PROVENANCE_SELECT, quote(str(version_id), safe=""))
+        url = "%s/rest/v1/%s%s" % (self.base_url, PROVENANCE_TABLE, query)
+        status, raw = self._http("GET", url, self._headers(), None)
+        if status >= 300:
+            raise SupabaseError("supabase_http_%d" % status)
+        return json.loads(raw.decode("utf-8")) if raw else []
 
 
 def choose_version_repo(env, sqlite_factory, http=_urllib_http):

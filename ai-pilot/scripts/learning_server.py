@@ -32,6 +32,7 @@ ASSETS = {
     '/assets/review.js': 'application/javascript; charset=utf-8',
     '/assets/search.js': 'application/javascript; charset=utf-8',
     '/assets/versions.js': 'application/javascript; charset=utf-8',
+    '/assets/bridge.js': 'application/javascript; charset=utf-8',
     '/assets/assistant.js': 'application/javascript; charset=utf-8',
     '/assets/prompts.js': 'application/javascript; charset=utf-8',
     '/assets/render.js': 'application/javascript; charset=utf-8',
@@ -162,9 +163,12 @@ def create_server(database_path=None, host='127.0.0.1', port=8765):
                 path=self.path
                 status=200
                 if path=='/api/versions':
-                    if set(b) != {'version','title','body'} or not all(isinstance(b[key],str) for key in ('version','title','body')):
+                    if set(b) - {'version','title','body','source'} or not {'version','title','body'} <= set(b) or not all(isinstance(b[key],str) for key in ('version','title','body')) or ('source' in b and b['source'] != 'wrongbook'):
                         raise ValueError()
-                    r=versions.add_version(b['version'],b['title'],b['body']); status=201
+                    r=versions.add_version(b['version'],b['title'],b['body'])
+                    if b.get('source') == 'wrongbook':
+                        r['source'] = 'wrongbook'
+                    status=201
                 elif path=='/api/version-provenance':
                     allowed = {'version_id','origin_kind','source_version_id','template_id','prompt_id','model','provider','status'}
                     if not {'version_id','origin_kind'} <= set(b) or set(b) - allowed:

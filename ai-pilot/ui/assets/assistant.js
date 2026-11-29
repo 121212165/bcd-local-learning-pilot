@@ -264,6 +264,8 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   })();
 
   const providerSelect = $('providerSelect');
+  if (savedModelConfig.provider) providerSelect.value = savedModelConfig.provider;
+  const bridgePayload = window.WB_BRIDGE && window.WB_BRIDGE.decodeBridge(new URLSearchParams(location.search).get('bridge'));
   const composer = $('composer');
   const promptSelect = document.createElement('select');
   promptSelect.id = 'promptSelect'; promptSelect.setAttribute('aria-label', '选择记忆方法');
@@ -279,6 +281,16 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   templateRow.append(templateLabel, templateSelect);
   composer.insertBefore(promptRow, $('prompt'));
   composer.insertBefore(templateRow, $('prompt'));
+  if (bridgePayload) {
+    const q = bridgePayload.questions.map((item, index) => '错题' + (index + 1) + '（' + item.subject + ' · ' + item.chapter + '）：' + item.stem + '；选项：' + item.options.join(' / ') + '；正确答案：' + item.options[item.answer] + '；解析：' + item.explain + '；章节要点：' + (Array.isArray(item.points) ? item.points.join('；') : item.points)).join('\n\n');
+    const taskSelect = $('taskSelect');
+    if (taskSelect.querySelector('option[value="generate"]') && bridgePayload.task.indexOf('再出') >= 0) taskSelect.value = 'generate';
+    $('prompt').value = bridgePayload.task + '。\n' + q + '\n\n请使用“' + bridgePayload.preset + '”方法完成任务。';
+    if (promptSelect.querySelector('option[value="association"]')) promptSelect.value = 'association';
+    const note = document.querySelector('.system-note');
+    if (note) note.textContent = '错题桥接预填 · 当前未发送。批量内容最多 5 题。';
+    if (bridgePayload.truncated) notify('批量错题已截断，仅包含前 5 道');
+  }
   const providerMode = $('providerMode');
   const confirmBar = $('confirmBar');
   const pipelineStatus = $('pipelineStatus');
@@ -457,6 +469,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     const promptSpec = window.WB_PROMPTS.composePrompt(promptSelect.value, templateSelect.value, instruction);
     return {
       mode: 'byok',
+      source: bridgePayload ? 'wrongbook' : 'model',
       prompt_id: promptSpec.prompt_id,
       template_id: promptSpec.template_id,
       provider: provider,
@@ -490,7 +503,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       const candidate = renderByokResult(result.content || '');
       setPipelineStatus('正在保存候选版本…');
       const version = 'candidate-' + Date.now();
-      const versionResponse = await postJson('/api/versions', { version, title: '药物代谢 · AI 候选 ' + version, body: candidate.html });
+      const versionResponse = await postJson('/api/versions', { version, title: '药物代谢 · AI 候选 ' + version, body: candidate.html, source: pending.source });
       const saved = await versionResponse.json().catch(() => ({}));
       if (!versionResponse.ok || !saved.id) throw new Error(saved.error || '版本保存失败');
       const nextId = maxId() + 1;
@@ -500,7 +513,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       };
       persistExtras();
       const provenanceResponse = await postJson('/api/version-provenance', {
-        version_id: saved.id, origin_kind: 'model', template_id: pending.template_id, prompt_id: pending.prompt_id,
+        version_id: saved.id, origin_kind: pending.source || 'model', template_id: pending.template_id, prompt_id: pending.prompt_id,
         provider: pending.provider, model: pending.body.model
       });
       const provenance = await provenanceResponse.json().catch(() => ({}));
@@ -630,6 +643,18 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     const provider = providerSelect.value || 'synthetic';
     const instruction = value ? task + '：' + value : task;
 
+    if (bridgePayload) {
+      const configured = savedModelConfig.provider && savedModelConfig.model;
+      if (!configured || provider === 'synthetic') {
+        notify('尚未设置或选择模型，请先前往设置配置 Key');
+        location.href = 'settings.html';
+        return;
+      }
+      appendUser(value || task);
+      byokPreview(instruction);
+      field.value = '';
+      return;
+    }
     appendUser(value || task);
 
     if (provider !== 'synthetic') { byokPreview(instruction); field.value = ''; return; }

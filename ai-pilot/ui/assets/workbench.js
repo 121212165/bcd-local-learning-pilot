@@ -64,6 +64,8 @@ const now=new Date();
 document.getElementById('todayDate').textContent=now.getFullYear()+' 年 '+(now.getMonth()+1)+' 月 '+now.getDate()+' 日　·　'+WEEK[now.getDay()];
 
 const all=store.overall();
+const wrongAiLink=document.getElementById('wrongAiLink');
+if(wrongAiLink){wrongAiLink.hidden=all.wrong===0;wrongAiLink.href='wrongbook.html';wrongAiLink.textContent='错题交给 AI（'+all.wrong+'）';}
 document.getElementById('statAnswered').textContent=all.answered;
 document.getElementById('statAccuracy').textContent=all.accuracy+'%';
 document.getElementById('statWrong').textContent=all.wrong;

@@ -58,7 +58,7 @@ function applyCloudVersions(rows){
       stableId:row.id!=null?String(row.id):String(id),
       version:row.version||String(id),
       title:row.title||(local?'本机版本 ':'云端版本 ')+id,
-      source:local?'local-server':'unknown',
+      source:local?(row.source||'local-server'):'unknown',
       body:typeof row.body==='string'?row.body:'',
       time:formatCloudTime(row.created_at),
       snapshot:(local?'服务端记录':'云端只读记录')+' · '+formatCloudTime(row.created_at),
@@ -171,6 +171,7 @@ const compareBtn=document.getElementById('compareBtn');
 const addBtn=document.getElementById('addBtn');
 const reviewBtn=document.getElementById('reviewBtn');
 const backLink=document.getElementById('backLink');
+const wrongbookLink=document.getElementById('wrongbookLink');
 const diffBox=document.getElementById('diffBox');
 let toastTimer,liveTimer;
 
@@ -287,11 +288,14 @@ function render(){
     if(section)section.hidden=hasBody;
   });
   document.getElementById('previewTitle').textContent=version.title;
-  const sourceLabel=version.source==='model'||version.source==='generated'
-    ?'模型生成'+(version.provider?' · '+version.provider:'')+(version.model?' · '+version.model:'')
-    :(version.source==='manual'?'手工编辑':(version.source==='local-server'?'服务端记录（来源未登记）':'来源未解析'));
+  const sourceLabel=version.source==='wrongbook'
+    ?'错题本 · AI 生成'+(version.provider?' · '+version.provider:'')+(version.model?' · '+version.model:'')
+    :(version.source==='model'||version.source==='generated'
+      ?'模型生成'+(version.provider?' · '+version.provider:'')+(version.model?' · '+version.model:'')
+      :(version.source==='manual'?'手工编辑':(version.source==='local-server'?'服务端记录（来源未登记）':'来源未解析')));
   const sourceNote=document.getElementById('previewSource');
   if(sourceNote)sourceNote.textContent='来源：'+sourceLabel;
+  if(wrongbookLink)wrongbookLink.hidden=version.source!=='wrongbook';
   document.getElementById('previewMeta').textContent='版本 '+version.id+'　·　'+version.time+'　·　'+version.snapshot;
   document.getElementById('secDef').textContent=version.def;
   document.getElementById('secFirst').textContent=version.first;

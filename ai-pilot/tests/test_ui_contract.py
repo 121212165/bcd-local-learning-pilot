@@ -46,7 +46,7 @@ class SupabaseReadTests(unittest.TestCase):
         self.assertNotIn("sb_secret_", self.html)
 
     def test_stable_id_provenance_and_safe_body_diff_contract(self):
-        for value in ("/api/version-provenance?version_id=", "stableId", "source:local?'local-server':'unknown'", "versionId:version.id", "version:version.version", "textContent", "splitSentences", "WB_RENDER.previewInto"):
+        for value in ("/api/version-provenance?version_id=", "stableId", "source:local?(row.source||'local-server'):'unknown'", "versionId:version.id", "version:version.version", "textContent", "splitSentences", "WB_RENDER.previewInto"):
             with self.subTest(value=value):
                 self.assertIn(value, self.html)
         self.assertIn("/^\\d+$/.test(String(version.stableId))", self.html)

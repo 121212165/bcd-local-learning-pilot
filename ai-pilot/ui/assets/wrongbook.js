@@ -22,7 +22,18 @@
   var searchEl = document.getElementById('wrongSearch');
   var sortEl = document.getElementById('sortSelect');
   var twiceEl = document.getElementById('twiceChip');
+  var batchAiBtn = document.getElementById('batchAiBtn');
   searchEl.value = q;
+
+  function openBridge(payload) {
+    location.href = 'assistant-demo.html?bridge=' + window.WB_BRIDGE.encodeBridge(payload);
+  }
+  function bridgeRow(row) {
+    if (row.question) return { question: row.question, subject: row.subject, subjectName: row.subjectName };
+    var found = store.questionById(row.qid);
+    var subject = subjects.find(function (item) { return item.id === row.subject; });
+    return { question: found ? found.question : {}, qid: row.qid, subject: row.subject, subjectName: subject ? subject.name : row.subject };
+  }
 
   function countOf(subjectId) { return store.wrongList(subjectId).length; }
 
@@ -72,7 +83,9 @@
       '<div class="ans ans-good"><b>正确</b>' + esc(rightText) + '</div></div>' +
       '<details><summary>看解析</summary><p>' + esc(question.explain) + '</p></details>' +
       '<div class="item-actions"><button class="btn btn-sm" type="button" data-master="' + esc(row.qid) + '">标记已掌握</button>' +
-      '<a class="btn btn-sm btn-ghost" href="quiz.html?subject=' + encodeURIComponent(row.subject) + '&amp;q=' + encodeURIComponent(row.qid) + '">再做一次</a></div>' +
+      '<a class="btn btn-sm btn-ghost" href="quiz.html?subject=' + encodeURIComponent(row.subject) + '&amp;q=' + encodeURIComponent(row.qid) + '">再做一次</a>' +
+      '<button class="btn btn-sm" type="button" data-ai-explain="' + esc(row.qid) + '">AI 讲解</button>' +
+      '<button class="btn btn-sm btn-ghost" type="button" data-ai-generate="' + esc(row.qid) + '">再出 1 题</button></div>' +
     '</article>';
   }
 
@@ -81,6 +94,8 @@
     var list = rows();
     var total = countOf(null);
     document.getElementById('wrongCount').textContent = list.length + ' 道待复习' + (list.length !== total ? '（共 ' + total + '）' : '');
+    batchAiBtn.disabled = list.length === 0;
+    batchAiBtn.textContent = list.length > 5 ? '打包前 5 道交给 AI（共 ' + list.length + ' 道，将截断）' : '打包前 5 道交给 AI';
     clearBtn.disabled = total === 0;
     clearBtn.textContent = filter === 'all' ? '清空全部错题' : '清空本科错题';
     if (!list.length) {
@@ -110,10 +125,23 @@
     q = ''; twice = false; searchEl.value = ''; render();
   });
   listEl.addEventListener('click', function (e) {
+    var explainBtn = e.target.closest('[data-ai-explain]');
+    var generateBtn = e.target.closest('[data-ai-generate]');
+    if (explainBtn || generateBtn) {
+      var qid = (explainBtn || generateBtn).getAttribute(explainBtn ? 'data-ai-explain' : 'data-ai-generate');
+      var row = rows().find(function (item) { return item.qid === qid; });
+      if (row) openBridge(explainBtn ? window.WB_BRIDGE.buildExplainPayload(bridgeRow(row)) : window.WB_BRIDGE.buildGeneratePayload([bridgeRow(row)]));
+      return;
+    }
     var btn = e.target.closest('[data-master]');
     if (!btn) return;
     store.master(btn.getAttribute('data-master'));
     render();
+  });
+  batchAiBtn.addEventListener('click', function () {
+    var list = rows();
+    if (list.length > 5) window.alert('最多发送前 5 道错题；其余 ' + (list.length - 5) + ' 道未打包。');
+    openBridge(window.WB_BRIDGE.buildGeneratePayload(list.slice(0, 5).map(bridgeRow)));
   });
   clearBtn.addEventListener('click', function () {
     var scope = filter === 'all' ? null : filter;

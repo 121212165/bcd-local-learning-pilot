@@ -29,6 +29,15 @@ class PageBackendFallbackTests(unittest.TestCase):
         self.assertIn("rest/v1/versions", versions)
 
 
+class SyncWiringTests(unittest.TestCase):
+    def test_write_pages_load_cloud_and_sync(self):
+        for page in ("quiz.html", "wrongbook.html", "review.html", "workbench-demo.html", "versions-demo.html"):
+            html = (UI / page).read_text(encoding="utf-8")
+            with self.subTest(page=page):
+                self.assertIn("assets/cloud.js", html)
+                self.assertIn("assets/sync.js", html)
+
+
 class SupabaseReadTests(unittest.TestCase):
     """版本页云端只读契约。"""
 

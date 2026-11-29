@@ -78,8 +78,8 @@ ASSETS = {
     '/assets/model.js': 'application/javascript; charset=utf-8',
     '/assets/links.js': 'application/javascript; charset=utf-8',
     '/assets/intake.js': 'application/javascript; charset=utf-8',
-    '/vendor/pdf/pdf.min.mjs': 'text/javascript; charset=utf-8',
-    '/vendor/pdf/pdf.worker.min.mjs': 'text/javascript; charset=utf-8',
+    '/vendor/pdf/pdf.min.js': 'application/javascript; charset=utf-8',
+    '/vendor/pdf/pdf.worker.min.js': 'application/javascript; charset=utf-8',
 }
 
 

@@ -21,10 +21,10 @@
   function loadPdfjs() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
     if (!pdfjsPromise) {
-      pdfjsPromise = import('../vendor/pdf/pdf.min.mjs').then((mod) => {
+      pdfjsPromise = import('../vendor/pdf/pdf.min.js').then((mod) => {
         const lib = mod && typeof mod.getDocument === 'function' ? mod : (mod && mod.default) || window.pdfjsLib;
         if (!lib || typeof lib.getDocument !== 'function') throw new Error('PDF 解析组件不可用');
-        lib.GlobalWorkerOptions.workerSrc = '../vendor/pdf/pdf.worker.min.mjs';
+        lib.GlobalWorkerOptions.workerSrc = '../vendor/pdf/pdf.worker.min.js';
         return lib;
       });
     }

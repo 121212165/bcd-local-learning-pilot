@@ -36,6 +36,15 @@ class SyncWiringTests(unittest.TestCase):
                 self.assertIn("assets/cloud.js", html)
                 self.assertIn("assets/sync.js", html)
 
+    def test_every_page_declares_csp_meta(self):
+        for page in UI.glob("*.html"):
+            if page.name == "sandbox.html":
+                continue
+            html = page.read_text(encoding="utf-8")
+            with self.subTest(page=page.name):
+                self.assertIn('http-equiv="Content-Security-Policy"', html)
+                self.assertIn("script-src 'self'", html)
+
 
 class SupabaseReadTests(unittest.TestCase):
     """版本页云端只读契约。"""

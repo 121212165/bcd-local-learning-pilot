@@ -9,7 +9,6 @@ PAGES = ("workbench-demo.html", "library.html", "quiz.html", "wrongbook.html",
          "review.html", "search.html", "assistant-demo.html", "versions-demo.html")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import provider_catalog
 
 
 class UiContractTests(unittest.TestCase):
@@ -45,9 +44,10 @@ class SupabaseReadTests(unittest.TestCase):
         self.html = (UI / "versions-demo.html").read_text(encoding="utf-8") + (UI / "assets/versions.js").read_text(encoding="utf-8")
 
     def test_versions_page_reads_supabase(self):
-        for keyword in ("jgqvyupnjaktfydwrbwt.supabase.co", "rest/v1/versions", "apikey"):
+        for keyword in ("WB_SUPABASE_CONFIG", "rest/v1/versions", "apikey"):
             with self.subTest(keyword=keyword):
                 self.assertIn(keyword, self.html)
+        self.assertNotIn("jgqvyupnjaktfydwrbwt", self.html)
         self.assertIn("localStorage", self.html)  # 云端为空或不可达时回落本地
 
     def test_versions_page_has_no_service_key(self):
@@ -156,15 +156,14 @@ class ByokPageTests(unittest.TestCase):
         self.assertIn("row.updated_at", self.settings)
         self.assertNotIn("row.api_key", self.settings)
 
-    def test_all_providers_are_selectable(self):
+    def test_proxy_supported_providers_are_selectable(self):
         self.assertIn("安全代理调用", self.html)
-        provider_ids = [item[0] for item in provider_catalog._PROVIDERS]
-        self.assertGreater(len(provider_ids), 0)
+        expected = {"deepseek", "qwen", "doubao", "kimi", "zhipu", "custom"}
         options = _provider_options(self.html)
-        self.assertEqual(set(provider_ids), set(options), "供应商选项应与目录 id 完全一致")
+        self.assertEqual(expected, set(options), "供应商下拉应只保留代理实际支持的条目")
         for provider_id, (attrs, label) in options.items():
             with self.subTest(provider=provider_id):
-                self.assertNotIn("disabled", attrs, "所有供应商应可供选择")
+                self.assertNotIn("disabled", attrs, "代理已接入的供应商应可选择")
 
     def test_model_candidate_is_sanitized_preview_and_saved_with_provenance(self):
         for contract in ("WB_RENDER", "normalize", "sanitize", "previewInto", "/api/versions", "/api/version-provenance", "origin_kind", "template_id", "prompt_id"):
@@ -173,7 +172,7 @@ class ByokPageTests(unittest.TestCase):
         self.assertIn("WB_MODEL.chat", self.html)
         self.assertIn("body: candidate.html", self.html)
         self.assertIn("version_id", self.html)
-        for requirement in ("normalizeModelOutput", "sanitizeHtml", "previewInto($(\'modelPreview\')", "composePrompt", "promptSelect", "templateSelect", "selectVersion(nextId)", "versionData[nextId]"):
+        for requirement in ("normalizeModelOutput", "sanitizeHtml", "previewInto($(\'modelPreview\')", "composePrompt", "promptSelect", "templateSelect", "selectVersion(nextId, true)", "versionData[nextId]"):
             with self.subTest(requirement=requirement):
                 self.assertIn(requirement, self.html)
         self.assertNotIn("template_id: 'learning-html-v1'", self.html)

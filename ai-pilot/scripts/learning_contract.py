@@ -107,6 +107,8 @@ def validate_candidate(candidate, sample):
     html, suggestion, refs = candidate["html"], candidate["suggestion"], candidate["sourceRefs"]
     if not isinstance(html, str) or not isinstance(suggestion, str) or len(suggestion) > 500 or not isinstance(refs, list) or not refs:
         raise ContractError("candidate_schema")
+    if len(html.encode("utf-8")) > 256 * 1024:
+        raise ContractError("html_too_large")
     parser = _StrictHTML(html)
     if parser.errors or parser.doctypes != 1 or parser.stack or parser.roots != {"html": 1, "head": 1, "body": 1}:
         raise ContractError("html_invalid")

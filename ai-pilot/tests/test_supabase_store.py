@@ -17,6 +17,7 @@ spec.loader.exec_module(sb)
 ENV = {
     "SUPABASE_URL": "http://127.0.0.1:54321",
     "SUPABASE_SERVICE_ROLE_KEY": "TEST-ONLY-DUMMY-KEY",
+    "LWB_SUPABASE_OWNER_ID": "11111111-1111-4111-8111-111111111111",
 }
 
 
@@ -64,7 +65,8 @@ class SupabaseVersionsTests(unittest.TestCase):
         call = self.http.calls[0]
         self.assertEqual("POST", call["method"])
         self.assertEqual("http://127.0.0.1:54321/rest/v1/versions", call["url"])
-        self.assertEqual({"version", "title", "body"}, set(json.loads(call["body"])))
+        self.assertEqual({"version", "title", "body", "owner"}, set(json.loads(call["body"])))
+        self.assertEqual(ENV["LWB_SUPABASE_OWNER_ID"], json.loads(call["body"])["owner"])
         self.assertEqual("TEST-ONLY-DUMMY-KEY", call["headers"]["apikey"])
         self.assertIn("Bearer TEST-ONLY-DUMMY-KEY", call["headers"]["Authorization"])
         self.assertEqual("return=representation", call["headers"]["Prefer"])
@@ -81,6 +83,7 @@ class SupabaseVersionsTests(unittest.TestCase):
         self.assertEqual(sorted(["id", "version", "title", "body", "created_at"]), sorted(items[0]))
         self.assertIn("?select=id,version,title,body,created_at&order=id.desc", self.http.calls[0]["url"])
         self.assertIn("order=id.desc", self.http.calls[0]["url"])
+        self.assertIn("owner=eq." + ENV["LWB_SUPABASE_OWNER_ID"], self.http.calls[0]["url"])
 
     def test_provenance_roundtrip_uses_stable_version_id_and_metadata_only(self):
         created = {"version_id": 7, "origin_kind": "generated", "template_id": "card-v1",
@@ -113,6 +116,21 @@ class BackendSelectionTests(unittest.TestCase):
     def test_choose_repo_falls_back_to_sqlite(self):
         repo = sb.choose_version_repo({}, sqlite_factory=lambda: "sqlite", http=FakeHttp([]))
         self.assertEqual("sqlite", repo)
+
+    def test_choose_repo_requires_explicit_owner(self):
+        env = {key: value for key, value in ENV.items() if key != "LWB_SUPABASE_OWNER_ID"}
+        repo = sb.choose_version_repo(env, sqlite_factory=lambda: "sqlite", http=FakeHttp([]))
+        self.assertEqual("sqlite", repo)
+
+    def test_from_env_rejects_missing_or_invalid_owner(self):
+        env = {key: value for key, value in ENV.items() if key != "LWB_SUPABASE_OWNER_ID"}
+        with self.assertRaises(sb.SupabaseConfigError) as ctx:
+            sb.SupabaseVersions.from_env(env, http=FakeHttp([]))
+        self.assertEqual("config_missing:LWB_SUPABASE_OWNER_ID", ctx.exception.code)
+        bad = dict(ENV, LWB_SUPABASE_OWNER_ID="not-a-uuid")
+        with self.assertRaises(sb.SupabaseConfigError) as ctx:
+            sb.SupabaseVersions.from_env(bad, http=FakeHttp([]))
+        self.assertEqual("config_invalid:LWB_SUPABASE_OWNER_ID", ctx.exception.code)
 
 
 if __name__ == "__main__":

@@ -91,7 +91,8 @@ def main() -> int:
                      "cwd": str(PILOT), "exitCode": preview_code,
                      "result": {key: preview.get(key) for key in
                                 ("runId", "status", "configurationStatus", "model",
-                                 "networkRequests", "payloadSha256", "confirmationToken")},
+                                 "networkRequests", "payloadSha256")}
+                     | {"confirmationTokenPresent": bool(preview.get("confirmationToken"))},
                      "log": "evidence/preview.log", "network": "none"})
 
     phase3 = json.loads(PHASE3.read_text(encoding="utf-8"))
@@ -199,7 +200,7 @@ def main() -> int:
             "input": {"path": "C-sample-input.json",
                       "sha256": sha256_file(PILOT / "C-sample-input.json"), "synthetic": True},
             "preview": {"runId": preview.get("runId"), "payloadSha256": preview.get("payloadSha256"),
-                        "confirmationToken": preview.get("confirmationToken"),
+                        "confirmationTokenPresent": bool(preview.get("confirmationToken")),
                         "path": preview.get("artifacts", {}).get("preview")},
             "candidateDraft": None,
             "realModelOutput": None,

@@ -5,7 +5,7 @@ import secrets
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from learning_contract import canonical, digest
 
@@ -192,9 +192,11 @@ class LearningStore:
     def create_approval(self, session, preview):
         _code(session)
         token = secrets.token_urlsafe(32)
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
         with self._db:
             self._db.execute("INSERT INTO approvals VALUES (?, ?, ?, ?)",
                              (digest(token), session, digest(preview), _now()))
+            self._db.execute("DELETE FROM approvals WHERE created_at < ?", (cutoff,))
         return token
 
     def consume_approval(self, session, token, preview):
@@ -245,6 +247,8 @@ class LearningStore:
         for value in (version, title, body):
             if not isinstance(value, str):
                 raise ValueError("invalid_version_field")
+        if len(body.encode("utf-8")) > 512 * 1024:
+            raise ValueError("version_body_too_large")
         with self._db:
             cursor = self._db.execute(
                 "INSERT INTO versions (version, title, body, created_at) VALUES (?, ?, ?, ?)",

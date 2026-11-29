@@ -38,9 +38,9 @@
   function countOf(subjectId) { return store.wrongList(subjectId).length; }
 
   function renderFilter() {
-    var html = '<button class="chip' + (filter === 'all' ? ' is-active' : '') + '" type="button" data-filter="all">全部 ' + countOf(null) + '</button>';
+    var html = '<button class="chip' + (filter === 'all' ? ' is-active' : '') + '" type="button" data-filter="all" aria-pressed="' + (filter === 'all') + '">全部 ' + countOf(null) + '</button>';
     html += subjects.map(function (s) {
-      return '<button class="chip' + (filter === s.id ? ' is-active' : '') + '" type="button" data-filter="' + s.id + '">' + esc(s.name) + ' ' + countOf(s.id) + '</button>';
+      return '<button class="chip' + (filter === s.id ? ' is-active' : '') + '" type="button" data-filter="' + s.id + '" aria-pressed="' + (filter === s.id) + '">' + esc(s.name) + ' ' + countOf(s.id) + '</button>';
     }).join('');
     filterBar.innerHTML = html;
     Array.prototype.forEach.call(filterBar.querySelectorAll('.chip'), function (btn) {
@@ -50,6 +50,8 @@
         if (filter !== 'all') url += '?subject=' + encodeURIComponent(filter);
         history.replaceState(null, '', url);
         render();
+        var active = filterBar.querySelector('.chip.is-active');
+        if (active) active.focus();
       });
     });
     twiceEl.classList.toggle('is-active', twice);
@@ -77,7 +79,7 @@
     var rightText = LETTERS[question.answer] + '. ' + question.options[question.answer];
     return '<article class="wrong-item ' + esc(row.subject) + '">' +
       '<div class="wrong-head"><span class="pill pill-subj ' + esc(row.subject) + '">' + esc(row.subjectName) + '</span>' +
-      '<span class="muted">' + esc(question.chapter) + '</span><span class="badge-count" title="错误次数">' + row.times + '</span></div>' +
+      '<span class="muted">' + esc(question.chapter) + '</span><span class="badge-count" title="错误次数">' + esc(row.times) + '</span></div>' +
       '<p class="stem">' + esc(question.stem) + '</p>' +
       '<div class="answer-row"><div class="ans ans-bad"><b>我选</b>' + esc(chosenText) + '</div>' +
       '<div class="ans ans-good"><b>正确</b>' + esc(rightText) + '</div></div>' +

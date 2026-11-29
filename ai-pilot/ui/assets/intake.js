@@ -1,9 +1,58 @@
 (() => {
   'use strict';
-  if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf/pdf.worker.min.js';
   const items = [];
   const MAX_TEXT = 100 * 1024;
+  const MAX_CONTEXT_BYTES = 200 * 1024;
+  const MAX_DOCX_XML = 20 * 1024 * 1024;
+  const MAX_XML_OUTPUT = 10 * 1024 * 1024;
   const text = (value) => String(value || '').slice(0, MAX_TEXT);
+  const byteTrim = (value, maxBytes) => {
+    const encoder = new TextEncoder();
+    if (encoder.encode(value).length <= maxBytes) return value;
+    let low = 0, high = value.length;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (encoder.encode(value.slice(0, mid)).length <= maxBytes) low = mid;
+      else high = mid - 1;
+    }
+    return value.slice(0, low);
+  };
+  let pdfjsPromise = null;
+  function loadPdfjs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (!pdfjsPromise) {
+      pdfjsPromise = import('../vendor/pdf/pdf.min.mjs').then((mod) => {
+        const lib = mod && typeof mod.getDocument === 'function' ? mod : (mod && mod.default) || window.pdfjsLib;
+        if (!lib || typeof lib.getDocument !== 'function') throw new Error('PDF 解析组件不可用');
+        lib.GlobalWorkerOptions.workerSrc = '../vendor/pdf/pdf.worker.min.mjs';
+        return lib;
+      });
+    }
+    return pdfjsPromise;
+  }
+  async function readLimited(stream, maxBytes) {
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch (error) { /* 已被取消 */ }
+          throw new Error('解压内容超过限制');
+        }
+        chunks.push(value);
+      }
+    } finally {
+      try { reader.releaseLock(); } catch (error) { /* 已释放 */ }
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    chunks.forEach((chunk) => { out.set(chunk, offset); offset += chunk.byteLength; });
+    return new TextDecoder().decode(out);
+  }
   const xmlText = (xml) => {
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('Word 文档无法解析');
@@ -32,23 +81,27 @@
           const nameLen = view.getUint16(pos + 28, true), extra = view.getUint16(pos + 30, true), comment = view.getUint16(pos + 32, true), offset = view.getUint32(pos + 42, true);
           const path = new TextDecoder().decode(zip.slice(pos + 46, pos + 46 + nameLen));
           if (path === 'word/document.xml') {
+            if (size > MAX_DOCX_XML) throw new Error();
             const start = offset + 30 + view.getUint16(offset + 26, true) + view.getUint16(offset + 28, true);
             const data = zip.slice(start, start + size);
-            compressed = method === 0 ? new TextDecoder().decode(data) : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+            compressed = method === 0 ? new TextDecoder().decode(data) : await readLimited(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')), MAX_XML_OUTPUT);
             break;
           }
           pos += 46 + nameLen + extra + comment;
         }
         if (!compressed) throw new Error();
-        content = xmlText(compressed);
-      } catch (error) { throw new Error('Word 文档解析失败，请另存为 md/html/txt'); }
+        content = xmlText(compressed.slice(0, MAX_TEXT));
+      } catch (error) { throw new Error(error && error.message === '解压内容超过限制' ? error.message : 'Word 文档解析失败，请另存为 md/html/txt'); }
     } else if (ext === 'pdf') {
-      if (!window.pdfjsLib) throw new Error('PDF 解析组件不可用');
-      const task = window.pdfjsLib.getDocument({ data: await file.arrayBuffer() });
+      const pdfjs = await loadPdfjs();
+      const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, enableXfa: false, useWorkerFetch: false });
       const pdf = await task.promise;
       if (pdf.numPages > 100) throw new Error('PDF 超过 100 页限制');
       const pages = [];
-      for (let i = 1; i <= pdf.numPages; i++) pages.push((await (await pdf.getPage(i)).getTextContent()).items.map((v) => v.str).join(' '));
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const pageText = (await (await pdf.getPage(i)).getTextContent()).items.map((v) => v.str).join(' ');
+        pages.push(pageText.slice(0, 200000));
+      }
       content = pages.join('\n');
     } else {
       const raw = await file.text();
@@ -62,6 +115,9 @@
   }
   function addText(name, content, meta = {}) { const item = { name, content: text(content), kind: meta.kind || 'link', ...meta }; items.push(item); return item; }
   function remove(index) { items.splice(index, 1); }
-  function getContext() { return items.map((item) => '\n\n[上下文：' + item.name + ']\n' + item.content).join('').slice(0, 100000); }
+  function getContext() {
+    const joined = items.map((item) => '\n\n[上下文：' + item.name + ']\n' + item.content).join('');
+    return byteTrim(joined, MAX_CONTEXT_BYTES);
+  }
   window.WB_INTAKE = Object.freeze({ addFile, addText, remove, getContext, items });
 })();

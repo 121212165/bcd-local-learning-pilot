@@ -1,8 +1,9 @@
 (()=>{'use strict';
 const KEY='learning-workbench-items';
-const SUPABASE_URL='https://jgqvyupnjaktfydwrbwt.supabase.co';
-const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpncXZ5dXBuamFrdGZ5ZHdyYnd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3ODIxMTMsImV4cCI6MjExMTM1ODExM30.XT2OMKCgAzQj8X_fjJaUXrB9m8jWDXpRU8B0lPZN2mc';
-const SUPABASE_VERSIONS_URL=SUPABASE_URL+'/rest/v1/versions?select=id,version,title,body,created_at&order=id.desc';
+const SUPABASE=window.WB_SUPABASE_CONFIG||{};
+const SUPABASE_URL=String(SUPABASE.url||'').replace(/\/+$/,'');
+const SUPABASE_ANON_KEY=SUPABASE.anonKey||'';
+const SUPABASE_VERSIONS_URL=SUPABASE_URL?SUPABASE_URL+'/rest/v1/versions?select=id,version,title,body,created_at&order=id.desc':'';
 const versions=[
   {id:'v4',title:'药物代谢 · 定稿候选',time:'今天 14:36',snapshot:'输入快照 #a3（讲义第 3 章 + 核对意见）',status:'待审核',
    def:'药物代谢（生物转化）是机体将药物转变为极性更高、更易排泄的代谢物的过程，肝脏是主要场所，肠道、肺与肾参与少量转化；代谢既可灭活药物，也可能生成活性代谢物。',
@@ -30,7 +31,7 @@ const state={current:'v4',diffOpen:false,reviewed:loadReviewed()};
 let items=[];
 
 async function fetchCloudVersions(){
-  if(window.WB_SYNC_VERSIONS)return window.WB_SYNC_VERSIONS;
+  if(!SUPABASE_VERSIONS_URL||!SUPABASE_ANON_KEY)return [];
   try{
     const response=await fetch(SUPABASE_VERSIONS_URL,{
       headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY,'Accept':'application/json'}
@@ -70,7 +71,7 @@ function applyCloudVersions(rows){
     };
   });
   versions.splice(0,versions.length,...mapped);
-  state.current=versions[0].id;
+  state.current=versions[0]?versions[0].id:'v4';
   state.reviewed=loadReviewed();
 }
 function setDataSource(kind){
@@ -270,7 +271,7 @@ function renderList(){
 function render(){
   const version=currentVersion();
   const body=version.body||'';
-  const isHtml=/<\s*[a-z][^>]*>/i.test(body);
+  const isHtml=/^\s*<(?:!doctype\s+html|html|body|main|section|article|div|p|h[1-6]|ul|ol|li|table|blockquote|pre|figure)\b/i.test(body);
   const preview=document.getElementById('htmlPreview');
   if(preview){
     preview.hidden=!isHtml;
@@ -328,6 +329,8 @@ function selectVersion(id){
   state.current=id;
   state.diffOpen=false;
   render();
+  const title=document.getElementById('previewTitle');
+  if(title){title.setAttribute('tabindex','-1');title.focus()}
   const version=currentVersion();
   announce('已切换到版本 '+version.id+'：'+version.title);
 }

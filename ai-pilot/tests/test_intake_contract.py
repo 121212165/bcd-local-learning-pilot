@@ -23,6 +23,9 @@ class IntakeContractTests(unittest.TestCase):
                 self.assertIn(contract, intake)
         self.assertIn('addFile', intake)
         self.assertIn('getContext', intake)
+        self.assertIn('MAX_XML_OUTPUT', intake)
+        self.assertIn('解压内容超过限制', intake)
+        self.assertIn('MAX_CONTEXT_BYTES', intake)
 
     def test_link_platform_registry_covers_required_hosts(self):
         source = (ASSETS / 'links.js').read_text(encoding='utf-8')
@@ -38,19 +41,23 @@ class IntakeContractTests(unittest.TestCase):
         self.assertIn('getContext()', js)
         self.assertIn('/api/link', js)
 
-    def test_vendored_pdf_is_local_and_loaded_before_intake(self):
-        for name in ('pdf.min.js', 'pdf.worker.min.js', 'LICENSE'):
+    def test_vendored_pdf_is_local_and_loaded_lazily(self):
+        for name in ('pdf.min.mjs', 'pdf.worker.min.mjs', 'LICENSE'):
             with self.subTest(name=name):
                 self.assertTrue((VENDOR / name).is_file(), name + ' 缺失')
                 self.assertGreater((VENDOR / name).stat().st_size, 1000)
+        package = json.loads((VENDOR / 'package.json').read_text(encoding='utf-8'))
+        self.assertGreaterEqual(tuple(int(part) for part in package['version'].split('.')[:3]), (4, 2, 67))
         intake = (ASSETS / 'intake.js').read_text(encoding='utf-8')
-        self.assertIn("workerSrc = 'vendor/pdf/pdf.worker.min.js'", intake)
+        self.assertIn("import('../vendor/pdf/pdf.min.mjs')", intake)
+        self.assertIn("workerSrc = '../vendor/pdf/pdf.worker.min.mjs'", intake)
+        self.assertIn('isEvalSupported: false', intake)
         html = (UI / 'assistant-demo.html').read_text(encoding='utf-8')
-        self.assertLess(html.index('vendor/pdf/pdf.min.js'), html.index('assets/links.js'))
+        self.assertNotIn('vendor/pdf/pdf.min.js', html)
         self.assertLess(html.index('assets/links.js'), html.index('assets/intake.js'))
         self.assertLess(html.index('assets/intake.js'), html.index('assets/assistant.js'))
         server = (Path(__file__).resolve().parents[1] / 'scripts' / 'learning_server.py').read_text(encoding='utf-8')
-        for contract in ("'/vendor/pdf/pdf.min.js'", "'/vendor/pdf/pdf.worker.min.js'", "'/api/link'", 'worker-src'):
+        for contract in ("'/vendor/pdf/pdf.min.mjs'", "'/vendor/pdf/pdf.worker.min.mjs'", "'/api/link'", 'worker-src'):
             with self.subTest(contract=contract):
                 self.assertIn(contract, server)
 
@@ -83,11 +90,11 @@ class IntakeServerTests(unittest.TestCase):
         return response.status, dict(response.getheaders()), raw
 
     def test_serves_vendored_pdf_assets_same_origin(self):
-        for path in ('/vendor/pdf/pdf.min.js', '/vendor/pdf/pdf.worker.min.js', '/assets/intake.js', '/assets/links.js'):
+        for path in ('/vendor/pdf/pdf.min.mjs', '/vendor/pdf/pdf.worker.min.mjs', '/assets/intake.js', '/assets/links.js'):
             with self.subTest(path=path):
                 status, headers, body = self.request('GET', path)
                 self.assertEqual(status, 200)
-                self.assertIn('application/javascript', headers['Content-Type'])
+                self.assertIn('javascript', headers['Content-Type'])
                 self.assertGreater(len(body), 500)
 
     def test_link_route_blocks_private_targets(self):

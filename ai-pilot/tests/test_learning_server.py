@@ -132,6 +132,46 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(502, status)
         self.assertEqual({'error': 'storage_error'}, body)
 
+    def test_config_error_returns_json_and_keeps_approval_retryable(self):
+        from unittest import mock
+        import ai_adapter
+        preview = self.request('POST', '/api/preview', {
+            'sample': sample(), 'instruction': '生成学习内容', 'provider': 'deepseek'})[2]
+        payload = {'session': preview['session'], 'approval': preview['approval']}
+        with mock.patch.object(ai_adapter, 'load_config',
+                               side_effect=ai_adapter.ConfigError('config_missing:LWB_AI_API_KEY')):
+            status, _, body = self.request('POST', '/api/confirm', payload)
+        self.assertEqual(503, status)
+        self.assertEqual({'error': 'config_missing:LWB_AI_API_KEY', 'retryable': True}, body)
+        self.assertTrue(self.request('POST', '/api/cancel', payload)[2]['cancelled'])
+
+    def test_session_route_accepts_query_and_cookie_whitespace(self):
+        status, _, payload = self.request('GET', '/api/session?refresh=1')
+        self.assertEqual(200, status)
+        self.assertTrue(payload['csrf'])
+        conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
+        conn.request('GET', '/api/session', headers={
+            'Origin': self.origin,
+            'Cookie': 'theme=dark;  csrf=' + self.csrf + ' ;other=1'})
+        response = conn.getresponse()
+        response.read()
+        conn.close()
+        self.assertEqual(200, response.status)
+
+    def test_oversized_body_rejected_before_read(self):
+        conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
+        conn.putrequest('POST', '/api/preview')
+        conn.putheader('Origin', self.origin)
+        conn.putheader('Content-Type', 'application/json')
+        conn.putheader('X-CSRF-Token', self.csrf)
+        conn.putheader('Cookie', 'csrf=' + self.csrf)
+        conn.putheader('Content-Length', str(65537))
+        conn.endheaders()
+        response = conn.getresponse()
+        response.read()
+        conn.close()
+        self.assertEqual(413, response.status)
+
 
 if __name__ == '__main__':
     unittest.main()

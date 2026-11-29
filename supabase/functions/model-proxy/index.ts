@@ -1,10 +1,16 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, originAllowed } from "../_shared/cors.ts";
 import { decryptSecret } from "../_shared/crypto.ts";
-import { PROVIDERS, validCustomUrl, type Provider } from "../_shared/providers.ts";
+import { PROVIDERS, isKnownProvider, resolvesToPublicHost, validCustomUrl, type Provider } from "../_shared/providers.ts";
 
 const response = (body: unknown, status: number, headers: HeadersInit) => new Response(JSON.stringify(body), { status, headers: { ...Object.fromEntries(new Headers(headers)), "Content-Type": "application/json" } });
 const errorResponse = (code: string, status: number, headers: HeadersInit) => response({ error: code }, status, headers);
+
+function clientIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for") || "";
+  const candidate = (request.headers.get("cf-connecting-ip") || forwarded.split(",")[0] || "").trim();
+  return /^[0-9a-fA-F:.]{2,45}$/.test(candidate) ? candidate : "unknown";
+}
 
 Deno.serve(async (request) => {
   const origin = request.headers.get("origin");
@@ -23,6 +29,7 @@ Deno.serve(async (request) => {
   if (authError || !authData.user) return errorResponse("AUTH_INVALID", 401, cors);
   const db = createClient(url, service);
   const owner = authData.user.id;
+  const ip = clientIp(request);
   let provider = "unknown";
   let model: string | null = null;
   let promptChars = 0;
@@ -33,27 +40,17 @@ Deno.serve(async (request) => {
     const raw = await request.text();
     if (new TextEncoder().encode(raw).length > 64 * 1024) return errorResponse("BODY_TOO_LARGE", 413, cors);
     const body = JSON.parse(raw);
-    provider = body?.provider;
-    if (!provider || (!(provider in PROVIDERS) && provider !== "custom")) return errorResponse("INVALID_PROVIDER", 400, cors);
+    provider = typeof body?.provider === "string" ? body.provider : "";
+    if (!isKnownProvider(provider)) return errorResponse("INVALID_PROVIDER", 400, cors);
     if (!Array.isArray(body.messages) || !body.messages.length || body.messages.some((m: any) => !m || !["system", "user", "assistant"].includes(m.role) || typeof m.content !== "string")) return errorResponse("INVALID_MESSAGES", 400, cors);
     if (body.max_tokens !== undefined && (!Number.isInteger(body.max_tokens) || body.max_tokens < 1 || body.max_tokens > 2048)) return errorResponse("INVALID_MAX_TOKENS", 400, cors);
     if (body.temperature !== undefined && (typeof body.temperature !== "number" || body.temperature < 0 || body.temperature > 2)) return errorResponse("INVALID_TEMPERATURE", 400, cors);
     if (body.response_format !== undefined && (!body.response_format || typeof body.response_format !== "object")) return errorResponse("INVALID_RESPONSE_FORMAT", 400, cors);
     model = typeof body.model === "string" && body.model.length <= 128 ? body.model : null;
     promptChars = body.messages.reduce((n: number, m: { content: string }) => n + m.content.length, 0);
-    const { data: reservation, error: reserveError } = await db.from("model_calls").insert({ owner, provider, model, ok: false, status_code: 102, latency_ms: 0, prompt_chars: promptChars, response_chars: null }).select("id").single();
-    if (reserveError || !reservation) return errorResponse("RATE_LIMIT_UNAVAILABLE", 503, cors);
-    const cutoff = new Date(Date.now() - 3600000).toISOString();
-    const { count, error: countError } = await db.from("model_calls").select("id", { count: "exact", head: true }).eq("owner", owner).gte("created_at", cutoff);
-    if (countError) {
-      await db.from("model_calls").delete().eq("id", reservation.id);
-      return errorResponse("RATE_LIMIT_UNAVAILABLE", 503, cors);
-    }
-    if ((count ?? 0) > 20) {
-      await db.from("model_calls").delete().eq("id", reservation.id);
-      return errorResponse("RATE_LIMITED", 429, cors);
-    }
-    const reservationId = reservation.id;
+    const { data: reservationId, error: reserveError } = await db.rpc("reserve_model_call", { p_owner: owner, p_client_ip: ip, p_provider: provider, p_model: model, p_prompt_chars: promptChars });
+    if (reserveError) return errorResponse("RATE_LIMIT_UNAVAILABLE", 503, cors);
+    if (reservationId === null || reservationId === undefined) return errorResponse("RATE_LIMITED", 429, cors);
     audit = async (ok: boolean, status: number, responseChars: number | null) => {
       if (logged) return;
       logged = true;
@@ -70,6 +67,16 @@ Deno.serve(async (request) => {
         await audit(false, 400, null);
         return errorResponse("INVALID_ENDPOINT", 400, cors);
       }
+      let publicHost = false;
+      try {
+        publicHost = await resolvesToPublicHost(new URL(keyRow.base_url).hostname);
+      } catch {
+        publicHost = false;
+      }
+      if (!publicHost) {
+        await audit(false, 400, null);
+        return errorResponse("INVALID_ENDPOINT", 400, cors);
+      }
       endpoint = keyRow.base_url;
     } else {
       endpoint = PROVIDERS[provider as Exclude<Provider, "custom">].url;
@@ -77,10 +84,15 @@ Deno.serve(async (request) => {
     const apiKey = await decryptSecret(keyRow.ciphertext, keyRow.iv);
     const upstream = await fetch(endpoint, {
       method: "POST",
+      redirect: "manual",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({ model: model ?? (provider === "custom" ? "gpt-4o-mini" : PROVIDERS[provider as Exclude<Provider, "custom">].model), messages: body.messages, ...(body.max_tokens ? { max_tokens: body.max_tokens } : {}), ...(body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(body.response_format ? { response_format: body.response_format } : {}) }),
       signal: AbortSignal.timeout(30000),
     });
+    if (upstream.status >= 300 && upstream.status < 400) {
+      await audit(false, 502, null);
+      return errorResponse("PROVIDER_ERROR", 502, cors);
+    }
     if (!upstream.ok) {
       await audit(false, upstream.status, null);
       return errorResponse("PROVIDER_ERROR", 502, cors);

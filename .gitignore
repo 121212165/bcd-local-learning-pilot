@@ -5,6 +5,8 @@ __pycache__/
 # 本地运行时数据（不入库）
 ai-pilot/learning.db
 ai-pilot/runs/
+ai-pilot/ai-runs/
+ai-pilot/phase4-acceptance-*/
 *.db
 
 # 工具与编辑器

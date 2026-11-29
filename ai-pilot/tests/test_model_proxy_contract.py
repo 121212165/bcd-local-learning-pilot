@@ -36,6 +36,41 @@ class ModelProxyContractTests(unittest.TestCase):
         self.assertIn("AbortSignal.timeout", source)
         self.assertIn("model_calls", source)
         self.assertIn("429", source)
+        self.assertIn("client_ip", source)
+
+    def test_quota_reservation_is_atomic_rpc(self):
+        proxy = (FUNCTIONS / "model-proxy" / "index.ts").read_text(encoding="utf-8")
+        sql = (ROOT / "supabase" / "migrations" / "20261129040000_v63_hardening.sql").read_text(encoding="utf-8")
+        self.assertIn('db.rpc("reserve_model_call"', proxy)
+        self.assertIn("reserve_model_call", sql)
+        self.assertIn("pg_advisory_xact_lock", sql)
+        self.assertIn("interval '24 hours'", sql)
+        self.assertNotIn("ownerCount", proxy)
+
+    def test_custom_endpoint_blocks_private_dns_and_redirects(self):
+        providers = (FUNCTIONS / "_shared" / "providers.ts").read_text(encoding="utf-8")
+        proxy = (FUNCTIONS / "model-proxy" / "index.ts").read_text(encoding="utf-8")
+        self.assertIn("Deno.resolveDns", providers)
+        self.assertIn("isPublicIp", providers)
+        self.assertIn("resolvesToPublicHost", providers)
+        self.assertIn("resolvesToPublicHost", proxy)
+        self.assertIn('redirect: "manual"', proxy)
+        self.assertIn("clientIp", proxy)
+
+    def test_provider_maps_use_own_property_checks(self):
+        providers = (FUNCTIONS / "_shared" / "providers.ts").read_text(encoding="utf-8")
+        proxy = (FUNCTIONS / "model-proxy" / "index.ts").read_text(encoding="utf-8")
+        vault = (FUNCTIONS / "byok-vault" / "index.ts").read_text(encoding="utf-8")
+        self.assertIn("Object.hasOwn", providers)
+        for source in (proxy, vault):
+            self.assertIn("isKnownProvider", source)
+        self.assertNotIn("provider in PROVIDERS", proxy)
+
+    def test_vault_persists_custom_base_url(self):
+        source = (FUNCTIONS / "byok-vault" / "index.ts").read_text(encoding="utf-8")
+        self.assertIn("base_url", source)
+        self.assertIn('provider === "custom"', source)
+        self.assertIn("validCustomUrl", source)
 
     def test_secrets_never_echoed_and_frontend_has_no_service_role(self):
         source = "\n".join(p.read_text(encoding="utf-8") for p in FUNCTIONS.rglob("*.ts"))

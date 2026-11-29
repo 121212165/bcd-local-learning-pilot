@@ -1,12 +1,17 @@
 import copy
 import html
 import pathlib
+import time
 import uuid
 
 import ai_adapter
 from learning_contract import ContractError, build_request, digest, validate_candidate
 from learning_store import LearningStore
 from provider_catalog import list_providers
+
+SESSION_TTL = 3600
+MAX_SESSIONS = 200
+MAX_CANDIDATE_HTML = 256 * 1024
 
 
 def _provider_state(provider):
@@ -25,7 +30,33 @@ class LearningWorkflow:
         self.sessions = {}
         self._requests = {}
         self._tokens = {}
+        self._created = {}
+        self._last_prune = 0.0
         self.transport = ai_adapter.HttpTransport() if transport is None else transport
+
+    def _prune(self):
+        now = time.monotonic()
+        if len(self.sessions) < MAX_SESSIONS and now - self._last_prune < 60:
+            return
+        self._last_prune = now
+        for session, created in list(self._created.items()):
+            if now - created <= SESSION_TTL:
+                continue
+            self.sessions.pop(session, None)
+            self._requests.pop(session, None)
+            self._tokens.pop(session, None)
+            self._created.pop(session, None)
+        if len(self.sessions) >= MAX_SESSIONS:
+            for session in sorted(self._created, key=self._created.get)[:len(self.sessions) - MAX_SESSIONS + 1]:
+                self.sessions.pop(session, None)
+                self._requests.pop(session, None)
+                self._tokens.pop(session, None)
+                self._created.pop(session, None)
+
+    def _check_candidate_size(self, candidate):
+        if isinstance(candidate, dict) and isinstance(candidate.get('html'), str):
+            if len(candidate['html'].encode('utf-8')) > MAX_CANDIDATE_HTML:
+                raise ContractError('html_too_large')
 
     def close(self):
         self.store.close()
@@ -55,12 +86,12 @@ class LearningWorkflow:
         return node
 
     def _confirm_remote(self, session, approval, preview):
-        """已放行供应商：令牌一致才发起一次调用；结果固定为 needs_human_review。"""
+        """已放行供应商：先校验配置，再消费审批，令牌一致才发起一次调用。"""
+        config = ai_adapter.load_config()
         if approval != self._tokens.get(session):
             raise ValueError('confirmation_required')
         if not self.store.consume_approval(session, approval, preview):
             raise ValueError('approval_invalid')
-        config = ai_adapter.load_config()
         sample = preview['sample']
         token = ai_adapter.build_preview(sample, config)['confirmationToken']
         root = pathlib.Path(self.database_path).parent / 'ai-runs'
@@ -76,6 +107,7 @@ class LearningWorkflow:
         sample = self._session(session)
         frozen = self._requests.get(session, {})
         candidate = {key: value for key, value in candidate.items() if key in {'html', 'suggestion', 'sourceRefs'}}
+        self._check_candidate_size(candidate)
         validate_candidate(candidate, sample)
         content = {'request': frozen.get('request'), **candidate}
         return self.store.append_node(session, 'edit', content, 'pending_review')
@@ -106,6 +138,7 @@ class LearningWorkflow:
     def preview(self, sample, instruction, provider='synthetic', template_version='learning-html-v1'):
         if provider != 'synthetic' and _provider_state(provider) != 'api_verified':
             raise ValueError('provider_not_allowed')
+        self._prune()
         request = build_request(sample, instruction, template_version)
         for doc in sample['sourceDocs']:
             bounds = doc['allowedRefRange']
@@ -114,6 +147,7 @@ class LearningWorkflow:
                 raise ValueError('invalid_source')
         session = uuid.uuid4().hex
         self.sessions[session] = copy.deepcopy(sample)
+        self._created[session] = time.monotonic()
         snapshot = {'request': copy.deepcopy(request), 'sample': copy.deepcopy(sample), 'provider': provider}
         self._requests[session] = snapshot
         token = self.store.create_approval(session, snapshot)

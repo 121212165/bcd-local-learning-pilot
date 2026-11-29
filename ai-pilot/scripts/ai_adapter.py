@@ -335,7 +335,7 @@ def validate_html_candidate(candidate: dict, sample: dict) -> dict:
     if not isinstance(refs, list) or not refs:
         errors.append("source_refs_required")
     if isinstance(html, str) and re.search(
-            r"(?is)<script\\b|<iframe\\b|<object\\b|<embed\\b|<form\\b|<link\\b|<img\\b|<video\\b|<audio\\b|\\son[a-z]+\\s*=|javascript:|https?://|\\bsrc\\s*=|\\bhref\\s*=", html):
+            r"(?is)<script\b|<iframe\b|<object\b|<embed\b|<form\b|<link\b|<img\b|<video\b|<audio\b|\son[a-z]+\s*=|javascript:|https?://|\bsrc\s*=|\bhref\s*=|srcdoc\s*=|</?svg\b", html):
         errors.append("html_unsafe_content")
     for index, ref in enumerate(refs if isinstance(refs, list) else []):
         _verify_ref(ref, {d["sourceId"]: d for d in sample["sourceDocs"]}, "sourceRefs[" + str(index) + "]", errors)

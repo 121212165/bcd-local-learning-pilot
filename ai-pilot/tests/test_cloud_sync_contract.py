@@ -1,3 +1,5 @@
+import json
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -18,6 +20,63 @@ class CloudSyncContractTests(unittest.TestCase):
         for value in ("pull", "pushAnswer", "pushMaster", "pushReview", "pushVersion", "removeMaster", "answered_at", "reviewed_at", "lwb:sync-queue:v1", "200"):
             with self.subTest(value=value):
                 self.assertIn(value, sync)
+
+    def test_queue_dedupes_by_operation_key_and_state_parse_is_safe(self):
+        sync = (UI / "assets" / "sync.js").read_text(encoding="utf-8")
+        self.assertIn("function queueKey", sync)
+        self.assertIn("filter(function (item) { return queueKey(item) !==", sync)
+        self.assertIn("function readJson", sync)
+        self.assertNotIn("JSON.parse(localStorage.getItem('wbl:progress:v1')", sync)
+        self.assertNotIn("JSON.parse(localStorage.getItem('lwb:mastered:v1')", sync)
+        self.assertNotIn("JSON.parse(localStorage.getItem('lwb:reviewed:v1')", sync)
+
+    def test_version_cloud_reads_versions_table_not_learning_membership(self):
+        versions = (UI / "assets" / "versions.js").read_text(encoding="utf-8")
+        sync = (UI / "assets" / "sync.js").read_text(encoding="utf-8")
+        self.assertIn("WB_SUPABASE_CONFIG", versions)
+        self.assertIn("rest/v1/versions", versions)
+        self.assertNotIn("WB_SYNC_VERSIONS", versions)
+        self.assertNotIn("window.WB_SYNC_VERSIONS", sync)
+
+    def test_queue_dedupe_overwrites_same_question(self):
+        script = r"""
+const fs = require('fs'), vm = require('vm');
+const store = {};
+const localStorage = {
+  getItem: (k) => Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null,
+  setItem: (k, v) => { store[k] = String(v); },
+  removeItem: (k) => { delete store[k]; },
+  key: (i) => Object.keys(store)[i]
+};
+const context = {
+  window: {
+    localStorage,
+    WB_AUTH: { session: () => ({ access_token: 't' }) },
+    WB_CLOUD: { upsert: () => Promise.reject(new Error('offline')), remove: () => Promise.reject(new Error('offline')), get: () => Promise.resolve([]) }
+  },
+  localStorage,
+  document: { getElementById: () => null, createElement: () => ({ style: {}, setAttribute(){}, remove(){} }), body: { appendChild(){} } },
+  setTimeout: () => {}
+};
+vm.createContext(context);
+vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), context);
+const api = context.window.WB_SYNC;
+(async () => {
+  await api.pushAnswer('s', 'q1', 0, false);
+  await api.pushAnswer('s', 'q1', 1, true);
+  await api.pushMaster('q1');
+  await api.removeMaster('q1');
+  const queue = JSON.parse(store['lwb:sync-queue:v1']);
+  if (queue.length !== 2) throw new Error('unexpected queue length ' + queue.length);
+  const answer = queue.find((item) => item.op === 'answer');
+  if (!answer || answer.args.chosen !== 1) throw new Error('answer was not overwritten with latest');
+  if (!queue.some((item) => item.op === 'removeMaster')) throw new Error('master removal lost');
+  console.log('ok');
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+        completed = subprocess.run(['node', '-e', script, str(UI / 'assets' / 'sync.js')], capture_output=True, text=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual('ok', completed.stdout.strip())
 
     def test_learning_migration_uses_owner_isolation_and_state_tables(self):
         migration = REPO / "supabase" / "migrations" / "20261129010000_v62_learning_state.sql"

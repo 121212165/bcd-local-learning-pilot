@@ -45,10 +45,10 @@ git checkout -b feat/v62-p1-auth-v2
 | 项 | 值 |
 | --- | --- |
 | 本地 Supabase URL | `http://127.0.0.1:55321` |
-| 本地 anon key | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0` |
-| 云端 URL | `https://jgqvyupnjaktfydwrbwt.supabase.co` |
-| 云端 anon key | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpncXZ5dXBuamFrdGZ5ZHdyYnd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3ODIxMTMsImV4cCI6MjExMTM1ODExM30.XT2OMKCgAzQj8X_fjJaUXrB9m8jWDXpRU8B0lPZN2mc` |
-| 本地 auth 配置 | 注册开启、邮箱确认关闭、密码最短 6 位 |
+| 本地 anon key | 从 `supabase status -o json` 的 `ANON_KEY` 读取（不写入仓库） |
+| 云端 URL | 由部署环境提供，运行时读取 `window.WB_SUPABASE_CONFIG` |
+| 云端 anon key | 由部署环境注入（不写入仓库；已从 `versions.js` 移除硬编码） |
+| 本地 auth 配置 | 注册开启、邮箱确认开启、密码最短 10 位（含大小写与数字） |
 | 地址判定 | hostname 为 `127.0.0.1` 或 `localhost` → 本地；否则云端 |
 | 统一访问 | 只用 `http://127.0.0.1:8777`，不要混用 `localhost` |
 

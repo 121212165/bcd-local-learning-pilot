@@ -1,7 +1,8 @@
 """本地 Supabase RLS 双账号验证。
 
 覆盖 4 张学习状态表、版本表，以及仅 service_role 可访问的 3 张服务表。
-仅使用 anon key + 用户登录令牌，不使用 service_role。
+数据访问断言仅使用 anon key + 用户登录令牌；`--service-key` 只用于在开启邮箱确认时
+确认测试账号邮箱（不参与任何数据读写断言）。
 
 用法：
     python -B ai-pilot/scripts/verify_rls.py --anon-key <anon>
@@ -56,16 +57,24 @@ class Checker:
             self.failures += 1
 
 
-def signup(base, anon, email, password):
+def signup(base, anon, email, password, service_key=''):
+    def confirm(body):
+        user = body.get('user') if isinstance(body, dict) and isinstance(body.get('user'), dict) else body
+        uid = user.get('id') if isinstance(user, dict) else None
+        if uid and service_key:
+            call('PUT', base + '/auth/v1/admin/users/' + uid, {'email_confirm': True},
+                 {'apikey': service_key, 'Authorization': 'Bearer ' + service_key})
+
     status, body = call('POST', base + '/auth/v1/signup', {'email': email, 'password': password},
                         {'apikey': anon})
     if isinstance(body, dict) and body.get('access_token'):
         return body
+    confirm(body)
     status, body = call('POST', base + '/auth/v1/token?grant_type=password',
                         {'email': email, 'password': password}, {'apikey': anon})
     if isinstance(body, dict) and body.get('access_token'):
         return body
-    raise SystemExit(f'注册/登录失败 {email}: status={status} body={body}')
+    raise SystemExit(f'注册/登录失败 {email}: status={status} body={body}（若开启邮箱确认，请设置 LWB_SUPABASE_SERVICE_ROLE_KEY）')
 
 
 def rows_of(value):
@@ -75,7 +84,7 @@ def rows_of(value):
 def main():
     parser = argparse.ArgumentParser(description='验证 Supabase RLS 双账号隔离')
     parser.add_argument('--url', default='http://127.0.0.1:55321')
-    parser.add_argument('--anon-key', default=os.environ.get('LWB_SUPABASE_ANON_KEY', ''))
+    parser.add_argument('--service-key', default=os.environ.get('LWB_SUPABASE_SERVICE_ROLE_KEY', ''))
     args = parser.parse_args()
     if not args.anon_key:
         raise SystemExit('缺少 anon key：传入 --anon-key 或设置 LWB_SUPABASE_ANON_KEY')
@@ -83,10 +92,10 @@ def main():
     base = args.url.rstrip('/')
     anon = args.anon_key
     stamp = str(int(time.time()))
-    password = 'test1234'
+    password = 'Lwb-Test-2026!'
 
-    user_a = signup(base, anon, f'lwb-rls-a-{stamp}@example.test', password)
-    user_b = signup(base, anon, f'lwb-rls-b-{stamp}@example.test', password)
+    user_a = signup(base, anon, f'lwb-rls-a-{stamp}@example.test', password, args.service_key)
+    user_b = signup(base, anon, f'lwb-rls-b-{stamp}@example.test', password, args.service_key)
     token_a = {'apikey': anon, 'Authorization': 'Bearer ' + user_a['access_token'],
                'Prefer': 'return=representation'}
     token_b = {'apikey': anon, 'Authorization': 'Bearer ' + user_b['access_token'],
@@ -103,6 +112,8 @@ def main():
     q_a = '?select=version,title,id&version=eq.' + urllib.parse.quote(ver_a)
     q_b = '?select=version&version=eq.' + urllib.parse.quote(ver_b)
     try:
+        st, _ = call('POST', versions, {'version': 'rls-anon-' + stamp, 'title': 'anon', 'body': 'anon'}, anon_h)
+        c.check('匿名不能写入版本', st in (401, 403), f'status={st}')
         st, _ = call('POST', versions, {'version': ver_a, 'title': 'A', 'body': 'A'}, token_a)
         c.check('A 写入自己的版本', st in (200, 201), f'status={st}')
         st, _ = call('POST', versions, {'version': ver_b, 'title': 'B', 'body': 'B'}, token_b)
@@ -144,6 +155,8 @@ def main():
         for table in SERVICE_ONLY:
             st, body = call('GET', rest + table + '?select=*&limit=1', None, token_a)
             c.check(f'登录用户读不到 {table}', st in (401, 403), f'status={st}')
+            st, body = call('GET', rest + table + '?select=*&limit=1', None, anon_h)
+            c.check(f'匿名读不到 {table}', st in (401, 403), f'status={st}')
             payload = {'version_id': version_a_id, 'origin_kind': 'model'} if table == 'version_provenance' \
                 else {'owner': '00000000-0000-0000-0000-000000000000'}
             st, body = call('POST', rest + table, payload, token_a)
@@ -151,6 +164,9 @@ def main():
     finally:
         for endpoint, headers in cleanup:
             call('DELETE', endpoint, None, headers)
+
+    st, rows = call('GET', versions + q_a, None, token_a)
+    c.check('清理后测试版本已删除', st == 200 and len(rows_of(rows)) == 0, f'status={st}')
 
     if c.failures:
         print(f'\n失败 {c.failures} 项')

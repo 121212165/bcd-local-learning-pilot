@@ -2,9 +2,20 @@
   var QUEUE_KEY = 'lwb:sync-queue:v1';
   var MAX_QUEUE = 200;
   function auth() { return window.WB_AUTH && window.WB_AUTH.session ? window.WB_AUTH.session() : null; }
-  function queue() { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (e) { return []; } }
+  function queue() { try { var rows = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); return Array.isArray(rows) ? rows : []; } catch (e) { return []; } }
+  function readJson(key, fallback) {
+    try { var value = JSON.parse(localStorage.getItem(key) || 'null'); return value && typeof value === 'object' ? value : fallback; }
+    catch (e) { return fallback; }
+  }
+  function queueKey(item) {
+    if (!item || !item.args) return '';
+    if (item.op === 'answer') return 'answer:' + item.args.qid;
+    if (item.op === 'master' || item.op === 'removeMaster') return 'master:' + item.args.qid;
+    if (item.op === 'review' || item.op === 'version') return item.op + ':' + item.args.version_id;
+    return item.op;
+  }
   function enqueue(op, args) {
-    var items = queue();
+    var items = queue().filter(function (item) { return queueKey(item) !== queueKey({ op: op, args: args }); });
     items.push({ op: op, args: args, queued_at: Date.now() });
     if (items.length > MAX_QUEUE) {
       items.splice(0, items.length - MAX_QUEUE);
@@ -59,8 +70,9 @@
       return replayQueue().then(function () {
         return Promise.all([cloudRows('learning_answers'), cloudRows('learning_masters'), cloudRows('learning_reviews'), cloudRows('learning_versions')]);
       }).then(function (sets) {
-        var progress = JSON.parse(localStorage.getItem('wbl:progress:v1') || '{"answers":{},"wrong":{}}');
-        progress.answers = progress.answers || {}; progress.wrong = progress.wrong || {};
+        var progress = readJson('wbl:progress:v1', { answers:{}, wrong:{} });
+        progress.answers = progress.answers && typeof progress.answers === 'object' ? progress.answers : {};
+        progress.wrong = progress.wrong && typeof progress.wrong === 'object' ? progress.wrong : {};
         var answers = {};
         Object.keys(progress.answers).forEach(function (qid) { answers[qid] = progress.answers[qid]; });
         mergeRows(answers, sets[0], 'qid', 'answered_at');
@@ -71,18 +83,17 @@
           if (!r.correct) progress.wrong[r.qid] = { chosen:r.chosen, subject:r.subject, ts:Date.parse(r.answered_at), times:1 };
           else delete progress.wrong[r.qid];
         });
-        var mastered = JSON.parse(localStorage.getItem('lwb:mastered:v1') || '{}');
+        var mastered = readJson('lwb:mastered:v1', {});
         sets[1].forEach(function (r) {
           var previous = Number(mastered[r.qid] || 0), stamp = Date.parse(r.mastered_at);
           if (stamp >= previous) { mastered[r.qid] = stamp; delete progress.wrong[r.qid]; }
         });
         localStorage.setItem('lwb:mastered:v1', JSON.stringify(mastered));
         localStorage.setItem('wbl:progress:v1', JSON.stringify(progress));
-        var reviewed = JSON.parse(localStorage.getItem('lwb:reviewed:v1') || '{}');
+        var reviewed = readJson('lwb:reviewed:v1', {});
         sets[2].forEach(function (r) { reviewed[r.version_id] = Math.max(Number(reviewed[r.version_id] || 0), Date.parse(r.reviewed_at)); });
         localStorage.setItem('lwb:reviewed:v1', JSON.stringify(reviewed));
-        var localItems = [];
-        try { localItems = JSON.parse(localStorage.getItem('learning-workbench-items') || '[]'); } catch (e) {}
+        var localItems = readJson('learning-workbench-items', []);
         if (!Array.isArray(localItems)) localItems = [];
         localItems.forEach(function (item) {
           if (item && !item.stableId && /^\d+$/.test(String(item.version))) item.stableId = String(item.version);
@@ -98,7 +109,6 @@
           }
         });
         localStorage.setItem('learning-workbench-items', JSON.stringify(localItems));
-        window.WB_SYNC_VERSIONS = sets[3];
         return sets[3];
       }).then(function (versions) { return versions || false; }).catch(function () { return false; });
     },

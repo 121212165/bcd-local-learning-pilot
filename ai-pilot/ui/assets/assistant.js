@@ -50,9 +50,9 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   /* ---------- 版本数据（新版本持久化到本机） ---------- */
   const EXTRA_KEY = 'lwb-assistant-versions:v1';
   const versionData = {
-    3: { id: 3, title: '药物代谢', meta: '版本 v3　·　今天 14:36　·　输入快照 v1', first: '口服药物经胃肠道吸收后，在进入体循环前先经肠壁和肝脏代谢，导致进入体循环的原形药量减少。', status: '待审核' },
-    2: { id: 2, title: '药物代谢 · 首过效应补充', meta: '版本 v2　·　今天 14:34　·　输入快照 v1', first: '口服药物在进入体循环前经肠壁和肝脏代谢。首过效应强弱与药物、剂量及肝血流等因素有关。', status: '草稿' },
-    1: { id: 1, title: '药物代谢 · 初始整理', meta: '版本 v1　·　今天 14:32　·　输入快照 v1', first: '部分口服药物在进入体循环前会发生代谢，使生物利用度降低。', status: '草稿' }
+    3: { id: 3, version: 'v3', title: '药物代谢', meta: '版本 v3　·　今天 14:36　·　输入快照 v1', first: '口服药物经胃肠道吸收后，在进入体循环前先经肠壁和肝脏代谢，导致进入体循环的原形药量减少。', status: '待审核' },
+    2: { id: 2, version: 'v2', title: '药物代谢 · 首过效应补充', meta: '版本 v2　·　今天 14:34　·　输入快照 v1', first: '口服药物在进入体循环前经肠壁和肝脏代谢。首过效应强弱与药物、剂量及肝血流等因素有关。', status: '草稿' },
+    1: { id: 1, version: 'v1', title: '药物代谢 · 初始整理', meta: '版本 v1　·　今天 14:32　·　输入快照 v1', first: '部分口服药物在进入体循环前会发生代谢，使生物利用度降低。', status: '草稿' }
   };
   (function loadExtras() {
     try {
@@ -63,6 +63,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
           const id = Number(row.id);
           versionData[id] = {
             id,
+            version: String(row.version || ''),
             title: String(row.title || '药物代谢 · 新版本'),
             meta: String(row.meta || '版本 v' + id + '　·　本机保存'),
             first: String(row.first || ''),
@@ -74,8 +75,17 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     } catch (error) { /* 忽略损坏的本机记录 */ }
   })();
   function persistExtras() {
-    const rows = Object.keys(versionData).map(Number).filter((id) => id > 3).sort((a, b) => a - b)
-      .map((id) => ({ id, title: versionData[id].title, meta: versionData[id].meta, first: versionData[id].first, body: versionData[id].body || '' }));
+    const seen = new Set();
+    const rows = Object.keys(versionData).map(Number).filter((id) => id > 3).sort((a, b) => b - a)
+      .filter((id) => {
+        const version = versionData[id].version || '';
+        if (!version) return true;
+        if (seen.has(version)) return false;
+        seen.add(version);
+        return true;
+      })
+      .sort((a, b) => a - b)
+      .map((id) => ({ id, version: versionData[id].version || '', title: versionData[id].title, meta: versionData[id].meta, first: versionData[id].first, body: versionData[id].body || '' }));
     lsSet(EXTRA_KEY, JSON.stringify(rows));
   }
   function maxId() {
@@ -86,8 +96,11 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || '版本列表刷新失败');
     const rows = Array.isArray(payload.items) ? payload.items : [];
+    const cloud = new Set();
     rows.forEach((row) => {
       const version = String(row.version || '');
+      if (!version) return;
+      cloud.add(version);
       const existingId = Object.keys(versionData).map(Number).find((key) => versionData[key].version === version);
       const id = existingId || (Math.max.apply(null, Object.keys(versionData).map(Number)) + 1);
       if (!Number.isFinite(id) || id <= 3) return;
@@ -97,6 +110,11 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
         first: String(row.body || ''), body: String(row.body || ''), status: versionData[id] && versionData[id].status === '来源保存失败' ? '来源保存失败' : '待审核'
       };
     });
+    Object.keys(versionData).map(Number).filter((id) => id > 3).forEach((id) => {
+      const version = versionData[id].version || '';
+      if (/^candidate-/.test(version) && !cloud.has(version)) delete versionData[id];
+    });
+    if (!versionData[currentVersion]) currentVersion = maxId();
     persistExtras();
     renderVersionList();
     return rows;
@@ -134,7 +152,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       const dot = document.createElement('span');
       dot.textContent = id === currentVersion ? '●' : '○';
       btn.append(left, dot);
-      btn.addEventListener('click', () => selectVersion(id));
+      btn.addEventListener('click', () => selectVersion(id, true));
       versionListEl.append(btn);
     });
   }
@@ -194,7 +212,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     btn.textContent = status === '已审核' ? '已审核' : '标记为已审核';
   }
 
-  function selectVersion(id) {
+  function selectVersion(id, moveFocus) {
     if (!versionData[id]) return;
     currentVersion = Number(id);
     const data = versionData[currentVersion];
@@ -226,6 +244,11 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     renderVersionList();
     renderStatus();
     renderDiff();
+    if (moveFocus) {
+      const title = $('previewTitle');
+      title.setAttribute('tabindex', '-1');
+      title.focus();
+    }
   }
 
   /* ---------- 对话 ---------- */
@@ -258,14 +281,36 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   }
 
   /* ---------- BYOK ---------- */
-  const savedModelConfig = (() => {
-    try { return JSON.parse(localStorage.getItem('learning-model-settings') || '{}'); }
+  function readModelConfig() {
+    try { return JSON.parse(lsGet('learning-model-settings', '{}')) || {}; }
     catch (error) { return {}; }
-  })();
+  }
+  let savedModelConfig = readModelConfig();
 
+  const PROXY_PROVIDERS = ['deepseek', 'qwen', 'doubao', 'kimi', 'zhipu', 'custom'];
+  const MAX_REQUEST_BYTES = 64 * 1024;
   const providerSelect = $('providerSelect');
-  if (savedModelConfig.provider) providerSelect.value = savedModelConfig.provider;
-  const bridgePayload = window.WB_BRIDGE && window.WB_BRIDGE.decodeBridge(new URLSearchParams(location.search).get('bridge'));
+  function hasOption(id) {
+    return Array.from(providerSelect.options).some((option) => option.value === id);
+  }
+  if (savedModelConfig.provider && hasOption(savedModelConfig.provider)) providerSelect.value = savedModelConfig.provider;
+  const bridgePayload = (() => {
+    const raw = window.WB_BRIDGE && window.WB_BRIDGE.decodeBridge(new URLSearchParams(location.search).get('bridge'));
+    if (!raw) return null;
+    const questions = raw.questions.slice(0, 5).filter((item) => item && typeof item === 'object'
+      && typeof item.stem === 'string' && Array.isArray(item.options) && item.options.length > 0
+      && item.options.every((option) => typeof option === 'string')
+      && Number.isInteger(item.answer) && item.answer >= 0 && item.answer < item.options.length);
+    if (!questions.length) return null;
+    return {
+      version: 1,
+      source: 'wrongbook',
+      task: String(raw.task || 'AI 讲解错题').slice(0, 120),
+      preset: String(raw.preset || '联想记忆').slice(0, 60),
+      questions,
+      truncated: Boolean(raw.truncated)
+    };
+  })();
   const composer = $('composer');
   const promptSelect = document.createElement('select');
   promptSelect.id = 'promptSelect'; promptSelect.setAttribute('aria-label', '选择记忆方法');
@@ -282,7 +327,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   composer.insertBefore(promptRow, $('prompt'));
   composer.insertBefore(templateRow, $('prompt'));
   if (bridgePayload) {
-    const q = bridgePayload.questions.map((item, index) => '错题' + (index + 1) + '（' + item.subject + ' · ' + item.chapter + '）：' + item.stem + '；选项：' + item.options.join(' / ') + '；正确答案：' + item.options[item.answer] + '；解析：' + item.explain + '；章节要点：' + (Array.isArray(item.points) ? item.points.join('；') : item.points)).join('\n\n');
+    const q = bridgePayload.questions.map((item, index) => '错题' + (index + 1) + '（' + String(item.subject || '') + ' · ' + String(item.chapter || '') + '）：' + item.stem + '；选项：' + item.options.join(' / ') + '；正确答案：' + item.options[item.answer] + '；解析：' + String(item.explain || '') + '；章节要点：' + (Array.isArray(item.points) ? item.points.map(String).join('；') : String(item.points || ''))).join('\n\n');
     const taskSelect = $('taskSelect');
     if (taskSelect.querySelector('option[value="generate"]') && bridgePayload.task.indexOf('再出') >= 0) taskSelect.value = 'generate';
     $('prompt').value = bridgePayload.task + '。\n' + q + '\n\n请使用“' + bridgePayload.preset + '”方法完成任务。';
@@ -362,18 +407,13 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       return;
     }
     const item = api.providers.find((provider) => provider.id === id);
-    if (id === 'deepseek') {
-      providerMode.textContent = '安全代理调用 · DeepSeek';
+    if (PROXY_PROVIDERS.includes(id)) {
+      providerMode.textContent = '安全代理调用 · ' + (item ? item.name : id);
       providerMode.classList.add('live');
       return;
     }
-    if (item) {
-      providerMode.textContent = '安全代理调用 · ' + item.name;
-      providerMode.classList.add('live');
-      return;
-    }
-    providerMode.textContent = '安全代理调用 · ' + id;
-    providerMode.classList.add('live');
+    providerMode.textContent = '仅目录 · 未接入代理（不可调用）';
+    providerMode.classList.remove('live');
   }
   function goOffline() {
     api.online = false;
@@ -390,16 +430,16 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     const data = await response.json();
     const list = Array.isArray(data && data.providers) ? data.providers : [];
     api.providers = list;
-    Array.from(providerSelect.options).forEach((option) => {
-      if (option.dataset.keep !== '1') option.remove();
-    });
     list.forEach((item) => {
       if (!item || typeof item.id !== 'string') return;
-      const option = document.createElement('option');
-      option.value = item.id;
-      option.textContent = item.callable ? item.name + ' · 已验证' : item.name + ' · 未验证';
-      providerSelect.append(option);
+      const option = Array.from(providerSelect.options).find((entry) => entry.value === item.id);
+      if (!option) return;
+      option.textContent = PROXY_PROVIDERS.includes(item.id)
+        ? item.name + (item.callable ? ' · 已验证' : ' · 代理已接入')
+        : item.name + ' · 仅目录';
+      option.disabled = !PROXY_PROVIDERS.includes(item.id);
     });
+    if (!hasOption(providerSelect.value)) providerSelect.value = 'synthetic';
   }
   function postJson(path, body) {
     return fetch(path, {
@@ -408,6 +448,10 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': api.csrf || '' },
       body: JSON.stringify(body)
     });
+  }
+  function requestBytes(body) {
+    try { return new TextEncoder().encode(JSON.stringify(body)).length; }
+    catch (error) { return 0; }
   }
   function renderResult(node, provider) {
     const aiRun = node && node.aiRun;
@@ -440,7 +484,6 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   async function generatePreview(instruction) {
     if (api.busy) return;
     const provider = providerSelect.value || 'synthetic';
-    const item = api.providers.find((entry) => entry.id === provider);
     if (provider !== 'synthetic' && (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session())) {
       notify('请先登录后调用真实模型');
       return;
@@ -458,7 +501,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       api.pending = { session: data.session, approval: data.approval, provider: data.provider || provider };
       showRequest(data.request);
       confirmBar.hidden = false;
-      setPipelineStatus('已生成预览 · 确认后写入本地合成候选');
+      setPipelineStatus('已生成预览 · 合成模式只使用内置合成样例，你的自由输入与附件不会发送' + (intake && intake.items.length ? '（已忽略 ' + intake.items.length + ' 个附件）' : ''));
       notify('已生成发送预览，尚未调用任何服务');
     } catch (error) {
       api.pending = null;
@@ -496,31 +539,51 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     }
   }
 
-  function collectByok(instruction) {
-    if (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session()) {
-      notify('请先登录并在密钥设置中保存该供应商的云端 Key');
-      return null;
-    }
-    const provider = savedModelConfig.provider || providerSelect.value || 'deepseek';
+  function buildByokBody(instruction) {
     const promptSpec = window.WB_PROMPTS.composePrompt(promptSelect.value, templateSelect.value, instruction);
     return {
       mode: 'byok',
       source: bridgePayload ? 'wrongbook' : 'model',
       prompt_id: promptSpec.prompt_id,
       template_id: promptSpec.template_id,
-      provider: provider,
+      provider: providerSelect.value,
       url: '云端安全模型代理',
       body: {
         model: currentModel(),
         messages: [{ role: 'system', content: promptSpec.systemPrompt }, { role: 'user', content: promptSpec.instruction }],
         temperature: 0,
+        max_tokens: 2048,
         response_format: { type: 'json_object' }
       }
     };
   }
+  function collectByok(instruction) {
+    if (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session()) {
+      notify('请先登录并在密钥设置中保存该供应商的云端 Key');
+      return null;
+    }
+    const provider = providerSelect.value || savedModelConfig.provider || 'deepseek';
+    if (!PROXY_PROVIDERS.includes(provider)) {
+      notify('该供应商尚未接入安全代理，请选择 DeepSeek 等已接入项');
+      return null;
+    }
+    const pending = buildByokBody(instruction);
+    pending.provider = provider;
+    return pending;
+  }
   function byokPreview(instruction) {
     const pending = collectByok(instruction);
     if (!pending) return;
+    const bytes = requestBytes(pending.body);
+    if (bytes > MAX_REQUEST_BYTES) {
+      api.pending = null;
+      confirmBar.hidden = true;
+      hideRequest();
+      const kb = Math.ceil(bytes / 1024);
+      setPipelineStatus('请求内容过长（413）：约 ' + kb + 'KB，超过 64KB 上限，请精简附件或输入后重试');
+      notify('内容过长（413）：约 ' + kb + 'KB，请精简后再发送');
+      return;
+    }
     api.pending = pending;
     showRequest({ method: 'POST', url: pending.url, headers: { 'Content-Type': 'application/json', Authorization: '***' }, body: pending.body });
     confirmBar.hidden = false;
@@ -532,41 +595,69 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       notify('请先登录并在密钥设置中保存该供应商的云端 Key');
       return;
     }
+    if (pending.paid && !pending.candidate) {
+      notify('上次模型调用未返回可用内容；为避免重复计费，请取消后重新生成预览');
+      return;
+    }
     api.busy = true;
-    setPipelineStatus('正在通过安全模型代理调用…');
     try {
-      const result = await window.WB_MODEL.chat({ provider: pending.provider, model: pending.body.model, messages: pending.body.messages, temperature: 0, max_tokens: 2048, response_format: pending.body.response_format });
-      const candidate = renderByokResult(result.content || '');
-      setPipelineStatus('正在保存候选版本…');
-      const version = 'candidate-' + Date.now();
-      const versionResponse = await postJson('/api/versions', { version, title: '药物代谢 · AI 候选 ' + version, body: candidate.html, source: pending.source });
-      const saved = await versionResponse.json().catch(() => ({}));
-      if (!versionResponse.ok || !saved.id) throw new Error(saved.error || '版本保存失败');
-      const nextId = maxId() + 1;
-      versionData[nextId] = {
-        id: nextId, version, title: saved.title || ('药物代谢 · AI 候选 ' + version),
-        meta: '版本 ' + version + '　·　刚刚　·　AI 候选', first: candidate.suggestion || '', status: '来源保存中', body: candidate.html
-      };
-      persistExtras();
+      let candidate = pending.candidate;
+      if (!candidate) {
+        setPipelineStatus('正在通过安全模型代理调用…');
+        const result = await window.WB_MODEL.chat(pending.body);
+        pending.paid = true;
+        candidate = renderByokResult(result.content || '');
+        pending.candidate = candidate;
+        api.pending = pending;
+      } else {
+        setPipelineStatus('模型已调用，正在重试保存正文（不会重复调用模型）…');
+      }
+      let savedId = pending.savedId;
+      let nextId = pending.nextId;
+      const version = pending.version || ('candidate-' + Date.now());
+      pending.version = version;
+      if (!savedId) {
+        setPipelineStatus('正在保存候选版本…');
+        const versionResponse = await postJson('/api/versions', { version, title: '药物代谢 · AI 候选 ' + version, body: candidate.html, source: pending.source });
+        const saved = await versionResponse.json().catch(() => ({}));
+        if (!versionResponse.ok || !saved.id) throw new Error(saved.error || '版本保存失败');
+        savedId = saved.id;
+        nextId = maxId() + 1;
+        pending.savedId = savedId;
+        pending.nextId = nextId;
+        versionData[nextId] = {
+          id: nextId, version, title: saved.title || ('药物代谢 · AI 候选 ' + version),
+          meta: '版本 ' + version + '　·　刚刚　·　AI 候选', first: candidate.suggestion || '', status: '来源保存中', body: candidate.html
+        };
+        persistExtras();
+      }
+      setPipelineStatus('正在保存来源信息…');
       const provenanceResponse = await postJson('/api/version-provenance', {
-        version_id: saved.id, origin_kind: pending.source || 'model', template_id: pending.template_id, prompt_id: pending.prompt_id,
+        version_id: savedId, origin_kind: pending.source || 'model', template_id: pending.template_id, prompt_id: pending.prompt_id,
         provider: pending.provider, model: pending.body.model
       });
       const provenance = await provenanceResponse.json().catch(() => ({}));
       if (!provenanceResponse.ok || !provenance.id) {
         versionData[nextId].status = '来源保存失败';
         persistExtras();
-        selectVersion(nextId);
+        selectVersion(nextId, true);
         throw new Error('正文已保存，但来源信息保存失败：' + (provenance.error || 'provenance_failed'));
       }
       versionData[nextId].status = '待审核';
+      versionData[nextId].first = candidate.suggestion || versionData[nextId].first;
       await refreshVersions();
-      selectVersion(nextId);
+      selectVersion(nextId, true);
       api.pending = null; confirmBar.hidden = true; hideRequest();
       setPipelineStatus('调用完成 · 候选版本及来源信息已保存，结果需人工复核');
     } catch (error) {
       const message = error.message || '模型调用失败';
-      setPipelineStatus(message);
+      if (pending.candidate) {
+        pending.paid = true;
+        api.pending = pending;
+        setPipelineStatus('模型已调用成功，但正文保存失败：' + message + '。再次点击“确认发送”只重试保存，不会重复调用模型。');
+      } else {
+        setPipelineStatus(message);
+      }
       notify(message);
     } finally { api.busy = false; }
   }
@@ -578,6 +669,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     const title = '药物代谢 · ' + instruction.slice(0, 16);
     versionData[nextId] = {
       id: nextId,
+      version: 'local-' + nextId,
       title,
       meta: '版本 v' + nextId + '　·　刚刚　·　输入快照 v1',
       first: base.first + ' 修改要求：' + instruction,
@@ -587,9 +679,18 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     appendAssistant('学习助手 · 本地版本 v' + nextId + ' · 待人工审核',
       '已按你的修改要求生成新的本地候选版本。内容为页面内合成示例，请对照课程材料核实。',
       '来源范围：药理学讲义 · 第 3 章 · 本机合成，未调用外部模型');
-    selectVersion(nextId);
+    selectVersion(nextId, true);
     notify('已创建 v' + nextId + '，新版本已保存在本机');
   }
+
+  function syncModelConfig() {
+    const next = readModelConfig();
+    savedModelConfig = next;
+    if (next.provider && hasOption(next.provider)) providerSelect.value = next.provider;
+    renderProviderMode();
+  }
+  window.addEventListener('storage', (event) => { if (event.key === 'learning-model-settings') syncModelConfig(); });
+  window.addEventListener('focus', syncModelConfig);
 
   /* ---------- 事件绑定 ---------- */
   providerSelect.addEventListener('change', () => {
@@ -632,14 +733,12 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     const note = document.querySelector('.system-note');
     chat.querySelectorAll('.message').forEach((node) => node.remove());
     if (note) note.textContent = '新任务 · 使用课程讲义的合成片段，不包含个人信息。离线模式不连接模型服务。';
-    selectVersion(maxId());
+    selectVersion(maxId(), true);
     $('prompt').focus();
     notify('已新建整理任务，输入你的要求');
   });
 
-  document.querySelector('.tabs').addEventListener('click', (event) => {
-    const tab = event.target.closest('[data-tab]');
-    if (!tab) return;
+  function activateTab(tab) {
     document.querySelectorAll('.tab').forEach((item) => {
       const on = item === tab;
       item.classList.toggle('active', on);
@@ -650,6 +749,27 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     if (preview) preview.style.display = showDiff ? 'none' : '';
     renderDiff();
     notify(showDiff ? '差异按句子级文本比对生成' : '已切回版本预览');
+  }
+  document.querySelector('.tabs').addEventListener('click', (event) => {
+    const tab = event.target.closest('[data-tab]');
+    if (!tab) return;
+    activateTab(tab);
+  });
+  document.querySelector('.tabs').addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const tabs = Array.from(document.querySelectorAll('.tab'));
+    const index = tabs.indexOf(document.activeElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    next.focus();
+    activateTab(next);
+  });
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.addEventListener('focus', () => {
+      const panel = tab.dataset.tab === 'diff' ? diffBox : preview;
+      if (panel && panel.id) tab.setAttribute('aria-controls', panel.id);
+    });
   });
 
   (async function initBackend() {
@@ -695,7 +815,11 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     appendUser(value || task);
 
     if (provider !== 'synthetic') { byokPreview(instruction); field.value = ''; return; }
-    if (api.online) { setPipelineStatus('合成模式按任务类型生成；自由描述仅用于确认后的真实模型调用'); generatePreview(task); return; }
+    if (api.online) {
+      const ignored = [value ? '自由输入' : '', intake && intake.items.length ? intake.items.length + ' 个附件' : ''].filter(Boolean).join('、');
+      setPipelineStatus('合成模式按任务类型生成' + (ignored ? '；已忽略' + ignored + '（仅真实模型调用会带上上下文）' : '') + '。');
+      generatePreview(task); return;
+    }
     localPreview(value || task);
     field.value = '';
   });

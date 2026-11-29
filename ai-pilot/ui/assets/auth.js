@@ -22,7 +22,7 @@
     configError = 'not_configured';
   }
 
-  function session() {
+  function peekSession() {
     try {
       var raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
@@ -32,6 +32,16 @@
     } catch (e) {
       return null;
     }
+  }
+
+  function session() {
+    var value = peekSession();
+    if (!value) return null;
+    if (!value.expires_at || Date.now() >= Number(value.expires_at)) {
+      clearSession();
+      return null;
+    }
+    return value;
   }
 
   function saveSession(value) {
@@ -162,8 +172,14 @@
     var s = session();
     if (!s) return Promise.resolve(null);
     if (s.expires_at && (s.expires_at - Date.now()) > 60000) return Promise.resolve(s);
+    return forceRefresh();
+  }
+
+  function forceRefresh() {
+    var current = peekSession();
+    if (!current || !current.refresh_token) return Promise.resolve(null);
     if (refreshPromise) return refreshPromise;
-    refreshPromise = doRefresh(s).then(function (next) {
+    refreshPromise = doRefresh(current).then(function (next) {
       refreshPromise = null;
       return next;
     }, function () {
@@ -244,6 +260,7 @@
     authHeader: authHeader,
     getUser: getUser,
     refreshIfNeeded: refreshIfNeeded,
+    forceRefresh: forceRefresh,
     safeReturn: safeReturn,
     mountAccount: mountAccount
   };

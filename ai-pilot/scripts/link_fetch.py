@@ -9,6 +9,27 @@ import urllib.parse
 MAX_BYTES = 512 * 1024
 
 
+def _assert_public(address):
+    mapped = getattr(address, 'ipv4_mapped', None)
+    if mapped is not None:
+        _assert_public(mapped)
+        return
+    if (not address.is_global or address.is_multicast or address.is_unspecified
+            or address.is_reserved or address.is_loopback or address.is_link_local):
+        raise ValueError('private_address_blocked')
+
+
+def _connect(address, port, timeout=5):
+    sock = socket.create_connection((str(address), port), timeout=timeout)
+    try:
+        peer = sock.getpeername()[0]
+        _assert_public(ipaddress.ip_address(peer))
+        return sock
+    except Exception:
+        sock.close()
+        raise
+
+
 def _resolve_public(host, port):
     try:
         address = ipaddress.ip_address(host)
@@ -20,8 +41,10 @@ def _resolve_public(host, port):
         except OSError as exc:
             raise ValueError('host_unavailable') from exc
     addresses = list(dict.fromkeys(address for address, _ in rows))
-    if not addresses or any(not address.is_global for address in addresses):
+    if not addresses:
         raise ValueError('private_address_blocked')
+    for address in addresses:
+        _assert_public(address)
     return addresses
 
 
@@ -48,11 +71,11 @@ def _request(parsed, port, address):
     target = urllib.parse.urlunsplit(('', '', parsed.path or '/', parsed.query, ''))
     if parsed.scheme == 'https':
         conn = http.client.HTTPSConnection(parsed.hostname, port, timeout=5, context=ssl.create_default_context())
-        raw_socket = socket.create_connection((str(address), port), timeout=5)
+        raw_socket = _connect(address, port)
         conn.sock = conn._context.wrap_socket(raw_socket, server_hostname=parsed.hostname)
     else:
         conn = http.client.HTTPConnection(parsed.hostname, port, timeout=5)
-        conn.sock = socket.create_connection((str(address), port), timeout=5)
+        conn.sock = _connect(address, port)
     try:
         conn.request('GET', target, headers={'Host': parsed.netloc, 'User-Agent': 'LearningAssistant/1.0', 'Accept': 'text/html,text/plain,application/pdf', 'Connection': 'close'})
         response = conn.getresponse()

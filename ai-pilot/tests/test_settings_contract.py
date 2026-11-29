@@ -98,18 +98,37 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn("fetch(pending.url", script)
         self.assertNotIn("直连失败：HTTP ' + response.status + ' · ' + detail", script)
 
+    def test_custom_base_url_travels_with_vault_key(self):
+        settings = (UI / "assets" / "settings.js").read_text(encoding="utf-8")
+        model = (UI / "assets" / "model.js").read_text(encoding="utf-8")
+        self.assertIn("window.WB_MODEL.saveKey(provider, value, baseUrl)", settings)
+        self.assertIn("payload.base_url", model)
+
+    def test_byok_retry_reuses_paid_candidate(self):
+        assistant = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
+        self.assertIn("pending.paid && !pending.candidate", assistant)
+        self.assertIn("不会重复调用模型", assistant)
+        self.assertIn("pending.savedId", assistant)
+
+    def test_request_preview_matches_model_request_shape(self):
+        assistant = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
+        self.assertIn("max_tokens: 2048", assistant)
+        self.assertIn("showRequest({ method: 'POST', url: pending.url", assistant)
+
     def test_functions_csp_and_asset_registry(self):
         server = (ROOT / "scripts" / "learning_server.py").read_text(encoding="utf-8")
-        self.assertIn("https://jgqvyupnjaktfydwrbwt.functions.supabase.co", server)
+        self.assertIn("def build_csp(", server)
+        self.assertIn("LWB_SUPABASE_URL", server)
+        self.assertIn("script-src 'self'", server)
+        self.assertNotIn("script-src 'self' 'unsafe-inline'", server)
+        self.assertNotIn("jgqvyupnjaktfydwrbwt", server)
         self.assertEqual(server.count("'/assets/model.js'"), 1)
         self.assertEqual(server.count("/assets/model.js"), 1)
-        config = (UI / "assets" / "supabase-config.js").read_text(encoding="utf-8")
-        match = re.search(r'"url"\s*:\s*"https://([a-z0-9-]+)\.supabase\.co"', config)
-        if match:
-            self.assertIn(f"https://{match.group(1)}.functions.supabase.co", server)
-        else:
-            self.assertIn("http://127.0.0.1:55321", config)
-            self.assertIn("jgqvyupnjaktfydwrbwt.functions.supabase.co", server)
+        headers = (UI / "_headers").read_text(encoding="utf-8")
+        self.assertIn("Content-Security-Policy", headers)
+        self.assertIn("script-src 'self'", headers)
+        self.assertNotIn("script-src 'self' 'unsafe-inline'", headers)
+        self.assertIn("frame-ancestors 'none'", headers)
 
     def test_assistant_loads_auth_config_and_model_before_client(self):
         html = (UI / "assistant-demo.html").read_text(encoding="utf-8")

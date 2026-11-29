@@ -5,6 +5,7 @@
 未配置 Supabase 时由调用方回落到本地 SQLite。
 """
 import json
+import re
 import urllib.error
 import urllib.request
 
@@ -13,6 +14,7 @@ PROVENANCE_TABLE = "version_provenance"
 SELECT = "id,version,title,body,created_at"
 PROVENANCE_SELECT = "version_id,origin_kind,source_version_id,template_id,prompt_id,model,provider,status,created_at"
 TIMEOUT = 15
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
 
 class SupabaseConfigError(Exception):
@@ -38,9 +40,10 @@ def _urllib_http(method, url, headers, body):
 
 
 class SupabaseVersions:
-    def __init__(self, base_url, service_key, http=_urllib_http):
+    def __init__(self, base_url, service_key, owner=None, http=_urllib_http):
         self.base_url = base_url.rstrip("/")
         self._key = service_key
+        self.owner = owner
         self._http = http
 
     @classmethod
@@ -51,7 +54,12 @@ class SupabaseVersions:
         key = (env.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
         if not key:
             raise SupabaseConfigError("config_missing:SUPABASE_SERVICE_ROLE_KEY")
-        return cls(base, key, http=http)
+        owner = (env.get("LWB_SUPABASE_OWNER_ID") or env.get("SUPABASE_OWNER_ID") or "").strip()
+        if not owner:
+            raise SupabaseConfigError("config_missing:LWB_SUPABASE_OWNER_ID")
+        if not _UUID.match(owner):
+            raise SupabaseConfigError("config_invalid:LWB_SUPABASE_OWNER_ID")
+        return cls(base, key, owner=owner, http=http)
 
     def _headers(self, prefer=None):
         headers = {
@@ -65,9 +73,12 @@ class SupabaseVersions:
         return headers
 
     def add_version(self, version, title, body):
-        payload = json.dumps({"version": version, "title": title, "body": body}, ensure_ascii=False)
+        payload = {"version": version, "title": title, "body": body}
+        if self.owner:
+            payload["owner"] = self.owner
         status, raw = self._http("POST", self.base_url + "/rest/v1/" + TABLE,
-                                 self._headers("return=representation"), payload)
+                                 self._headers("return=representation"),
+                                 json.dumps(payload, ensure_ascii=False))
         if status >= 300:
             raise SupabaseError("supabase_http_%d" % status)
         if not raw:
@@ -77,6 +88,9 @@ class SupabaseVersions:
 
     def list_versions(self):
         url = "%s/rest/v1/%s?select=%s&order=id.desc" % (self.base_url, TABLE, SELECT)
+        if self.owner:
+            from urllib.parse import quote
+            url += "&owner=eq." + quote(self.owner, safe="")
         status, raw = self._http("GET", url, self._headers(), None)
         if status >= 300:
             raise SupabaseError("supabase_http_%d" % status)
@@ -124,7 +138,9 @@ class SupabaseVersions:
 
 
 def choose_version_repo(env, sqlite_factory, http=_urllib_http):
-    """环境变量齐全时用 Supabase，否则回落到本地 SQLite。"""
-    if (env.get("SUPABASE_URL") or "").strip() and (env.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip():
+    """环境变量齐全（URL + service key + 显式 owner）时用 Supabase，否则回落到本地 SQLite。"""
+    if ((env.get("SUPABASE_URL") or "").strip()
+            and (env.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+            and (env.get("LWB_SUPABASE_OWNER_ID") or env.get("SUPABASE_OWNER_ID") or "").strip()):
         return SupabaseVersions.from_env(env, http=http)
     return sqlite_factory()

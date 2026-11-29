@@ -58,6 +58,16 @@ class AuthContractTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIn(value, sql)
 
+    def test_expired_sessions_are_cleared_and_model_retries_once(self):
+        auth = (UI / "assets" / "auth.js").read_text(encoding="utf-8")
+        model = (UI / "assets" / "model.js").read_text(encoding="utf-8")
+        self.assertIn("!value.expires_at", auth)
+        self.assertIn("clearSession()", auth)
+        self.assertIn("forceRefresh", auth)
+        self.assertIn("response.status === 401", model)
+        self.assertIn("forceRefresh", model)
+        self.assertIn("AUTH_INVALID", model)
+
     def test_frontend_never_contains_service_role(self):
         for path in UI.rglob("*"):
             if path.is_file() and path.suffix in (".js", ".html", ".css"):

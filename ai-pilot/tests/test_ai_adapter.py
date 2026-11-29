@@ -396,6 +396,21 @@ class Phase4AdapterTests(unittest.TestCase):
         self.assertEqual("rejected", ai.validate_html_candidate(unsafe, self.sample)["result"])
         self.assertEqual("rejected", ai.validate_html_candidate(too_long, self.sample)["result"])
 
+    def test_html_contract_rejects_inline_script_and_event_handlers_without_urls(self):
+        ref = {"sourceId": "S1", "start": 0, "end": 1, "quote": ai.u16_slice(self.sample["sourceDocs"][0]["text"], 0, 1)}
+        samples = [
+            "<html><body><script>alert(1)</script></body></html>",
+            "<html><body><img src=x onerror=alert(1)></body></html>",
+            "<html><body><svg onload=alert(1)></svg></body></html>",
+            '<html><body><a href="javascript:alert(1)">x</a></body></html>',
+            '<html><body><iframe srcdoc="<script>alert(1)</script>"></iframe></body></html>',
+        ]
+        for html in samples:
+            with self.subTest(html=html):
+                result = ai.validate_html_candidate({"html": html, "suggestion": "可以。", "sourceRefs": [ref]}, self.sample)
+                self.assertEqual("rejected", result["result"], result)
+                self.assertIn("html_unsafe_content", result["errors"])
+
     def test_preview_confirmation_binds_prompt_version_and_exact_request(self):
         preview = ai.build_learning_preview(self.sample, "根据给定合成材料整理学习知识点", self.config())
         self.assertEqual("draft_knowledge_content", preview["taskType"])

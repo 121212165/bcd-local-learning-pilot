@@ -4,6 +4,7 @@ import pathlib
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from learning_contract import TEMPLATES
+from link_fetch import fetch_link
 from learning_workflow import LearningWorkflow
 from provider_catalog import list_providers
 from supabase_store import choose_version_repo
@@ -12,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 MAX_BODY = 65536
 CSP = ("default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
        "connect-src 'self' http://127.0.0.1:55321 https://jgqvyupnjaktfydwrbwt.supabase.co https://jgqvyupnjaktfydwrbwt.functions.supabase.co; img-src 'self' data:; frame-src 'self' data:; frame-ancestors 'none'; "
-       "base-uri 'none'; form-action 'self'")
+       "worker-src 'self' blob:; base-uri 'none'; form-action 'self'")
 PAGES = {'/assistant-demo.html', '/workbench-demo.html', '/versions-demo.html', '/login.html',
          '/library.html', '/quiz.html', '/wrongbook.html', '/review.html', '/search.html', '/settings.html', '/set-key.html',
          '/sandbox.html'}
@@ -40,6 +41,10 @@ ASSETS = {
     '/assets/supabase-config.js': 'application/javascript; charset=utf-8',
     '/assets/settings.js': 'application/javascript; charset=utf-8',
     '/assets/model.js': 'application/javascript; charset=utf-8',
+    '/assets/links.js': 'application/javascript; charset=utf-8',
+    '/assets/intake.js': 'application/javascript; charset=utf-8',
+    '/vendor/pdf/pdf.min.js': 'application/javascript; charset=utf-8',
+    '/vendor/pdf/pdf.worker.min.js': 'application/javascript; charset=utf-8',
 }
 
 
@@ -152,7 +157,7 @@ def create_server(database_path=None, host='127.0.0.1', port=8765):
                 if not chunk: break
                 remaining -= len(chunk)
             if not self.guard(True): return
-            if self.path not in {'/api/preview','/api/cancel','/api/confirm','/api/edit','/api/review','/api/rollback','/api/history','/api/versions','/api/version-provenance'}:
+            if self.path not in {'/api/preview','/api/cancel','/api/confirm','/api/edit','/api/review','/api/rollback','/api/history','/api/versions','/api/version-provenance','/api/link'}:
                 self.send_json(404, {'error':'not_found'}); return
             if self.headers.get_content_type() != 'application/json': self.send_json(415, {'error':'json_required'}); return
             if declared > MAX_BODY: self.send_json(413, {'error':'body_too_large'}); return
@@ -161,7 +166,14 @@ def create_server(database_path=None, host='127.0.0.1', port=8765):
                 if not isinstance(b,dict): raise ValueError()
                 path=self.path
                 status=200
-                if path=='/api/versions':
+                if path == '/api/link':
+                    if set(b) != {'url'} or not isinstance(b['url'], str) or len(b['url']) > 4096:
+                        raise ValueError()
+                    try:
+                        r = fetch_link(b['url'])
+                    except ValueError as exc:
+                        self.send_json(400, {'error': str(exc)}); return
+                elif path=='/api/versions':
                     if set(b) != {'version','title','body'} or not all(isinstance(b[key],str) for key in ('version','title','body')):
                         raise ValueError()
                     r=versions.add_version(b['version'],b['title'],b['body']); status=201

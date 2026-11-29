@@ -285,6 +285,42 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   const connBadge = $('connBadge');
   const composeNote = $('composeNote');
   const api = { online: false, csrf: null, providers: [], pending: null, busy: false };
+  const intake = window.WB_INTAKE;
+  function renderIntake() {
+    const box = $('intakeChips');
+    if (!box || !intake) return;
+    box.replaceChildren();
+    intake.items.forEach((item, index) => {
+      const chip = document.createElement('span');
+      chip.className = 'provider-mode';
+      chip.textContent = item.name + ' ';
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', '删除 ' + item.name);
+      remove.addEventListener('click', () => { intake.remove(index); renderIntake(); });
+      chip.append(remove); box.append(chip);
+    });
+  }
+  $('fileInput').addEventListener('change', async (event) => {
+    for (const file of event.target.files) {
+      try { await intake.addFile(file); renderIntake(); }
+      catch (error) { notify(error.message || '文件读取失败'); }
+    }
+    event.target.value = '';
+  });
+  $('addLinkBtn').addEventListener('click', async () => {
+    const value = $('linkInput').value.trim();
+    const detected = window.WB_LINKS.detectLink(value);
+    if (!detected) { notify('请输入有效的 HTTP/HTTPS 链接'); return; }
+    if (detected.note) { notify(detected.note); return; }
+    if (!detected.fetchable) { intake.addText(detected.label, '请下载文件后使用文件按钮导入。'); renderIntake(); return; }
+    if (!api.online || !api.csrf) { notify('当前为静态/离线模式，无法抓取链接；请导出文本或上传文件'); return; }
+    try {
+      const response = await postJson('/api/link', { url: detected.url });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || '抓取失败');
+      intake.addText(data.title || detected.label, data.text, { url: detected.url }); renderIntake(); $('linkInput').value = '';
+    } catch (error) { notify('未能读取链接，请导出文本或上传文件'); }
+  });
 
   function currentModel() {
     return savedModelConfig.model || 'deepseek-chat';
@@ -628,7 +664,8 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     const value = field.value.trim();
     const task = $('taskSelect') ? $('taskSelect').value : '整理学习知识点';
     const provider = providerSelect.value || 'synthetic';
-    const instruction = value ? task + '：' + value : task;
+    const context = intake ? intake.getContext() : '';
+    const instruction = (value ? task + '：' + value : task) + context;
 
     appendUser(value || task);
 

@@ -71,14 +71,31 @@ class SupabaseVersionsTests(unittest.TestCase):
 
     def test_list_versions_returns_items_in_order(self):
         payload = json.dumps([
-            {"version": "v2", "title": "二", "body": "b2", "created_at": "2026-11-27T10:00:00Z"},
-            {"version": "v1", "title": "一", "body": "b1", "created_at": "2026-11-27T09:00:00Z"},
+            {"id": 2, "version": "v2", "title": "二", "body": "b2", "created_at": "2026-11-27T10:00:00Z"},
+            {"id": 1, "version": "v1", "title": "一", "body": "b1", "created_at": "2026-11-27T09:00:00Z"},
         ]).encode("utf-8")
         repo = self.repo([response(200, payload)])
         items = repo.list_versions()
         self.assertEqual(["v2", "v1"], [item["version"] for item in items])
-        self.assertEqual(sorted(["version", "title", "body", "created_at"]), sorted(items[0]))
+        self.assertEqual(2, items[0]["id"])
+        self.assertEqual(sorted(["id", "version", "title", "body", "created_at"]), sorted(items[0]))
+        self.assertIn("?select=id,version,title,body,created_at&order=id.desc", self.http.calls[0]["url"])
         self.assertIn("order=id.desc", self.http.calls[0]["url"])
+
+    def test_provenance_roundtrip_uses_stable_version_id_and_metadata_only(self):
+        created = {"version_id": 7, "origin_kind": "generated", "template_id": "card-v1",
+                   "prompt_id": "recall", "model": "m1", "provider": "deepseek", "status": "draft"}
+        repo = self.repo([response(201, json.dumps([created]).encode()),
+                          response(200, json.dumps([created]).encode())])
+        repo.add_version_provenance(7, "generated", template_id="card-v1", prompt_id="recall",
+                                    model="m1", provider="deepseek")
+        items = repo.list_version_provenance(7)
+        self.assertEqual(created, items[0])
+        self.assertEqual("http://127.0.0.1:54321/rest/v1/version_provenance", self.http.calls[0]["url"].split("?")[0])
+        self.assertEqual({"version_id", "origin_kind", "source_version_id", "template_id", "prompt_id",
+                          "model", "provider", "status"}, set(json.loads(self.http.calls[0]["body"])))
+        self.assertIn("version_id=eq.7", self.http.calls[1]["url"])
+        self.assertNotIn("apikey", json.dumps(items))
 
     def test_non_2xx_raises_without_leaking_key(self):
         repo = self.repo([response(401, b'{"message":"bad jwt"}')])

@@ -66,6 +66,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
             title: String(row.title || '药物代谢 · 新版本'),
             meta: String(row.meta || '版本 v' + id + '　·　本机保存'),
             first: String(row.first || ''),
+            body: String(row.body || ''),
             status: '待审核'
           };
         }
@@ -74,11 +75,31 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   })();
   function persistExtras() {
     const rows = Object.keys(versionData).map(Number).filter((id) => id > 3).sort((a, b) => a - b)
-      .map((id) => ({ id, title: versionData[id].title, meta: versionData[id].meta, first: versionData[id].first }));
+      .map((id) => ({ id, title: versionData[id].title, meta: versionData[id].meta, first: versionData[id].first, body: versionData[id].body || '' }));
     lsSet(EXTRA_KEY, JSON.stringify(rows));
   }
   function maxId() {
     return Math.max.apply(null, Object.keys(versionData).map(Number));
+  }
+  async function refreshVersions() {
+    const response = await fetch('/api/versions', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || '版本列表刷新失败');
+    const rows = Array.isArray(payload.items) ? payload.items : [];
+    rows.forEach((row) => {
+      const version = String(row.version || '');
+      const existingId = Object.keys(versionData).map(Number).find((key) => versionData[key].version === version);
+      const id = existingId || (Math.max.apply(null, Object.keys(versionData).map(Number)) + 1);
+      if (!Number.isFinite(id) || id <= 3) return;
+      versionData[id] = {
+        id, version, title: String(row.title || '药物代谢 · 新版本'),
+        meta: '版本 ' + version + '　·　已保存',
+        first: String(row.body || ''), body: String(row.body || ''), status: versionData[id] && versionData[id].status === '来源保存失败' ? '来源保存失败' : '待审核'
+      };
+    });
+    persistExtras();
+    renderVersionList();
+    return rows;
   }
   function sortedIds() {
     return Object.keys(versionData).map(Number).sort((a, b) => b - a);
@@ -180,6 +201,15 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     $('previewTitle').textContent = data.title;
     $('previewMeta').textContent = data.meta;
     $('firstPass').textContent = data.first;
+    const modelFrame = $('modelPreview');
+    if (data.body && window.WB_RENDER) {
+      window.WB_RENDER.previewInto(modelFrame, window.WB_RENDER.sanitizeHtml(data.body));
+      modelFrame.hidden = false;
+      $('preview').querySelectorAll(':scope > :not(#modelPreview):not(#requestJson)').forEach((el) => { el.hidden = true; });
+    } else {
+      modelFrame.hidden = true;
+      $('preview').querySelectorAll(':scope > :not(#modelPreview):not(#requestJson)').forEach((el) => { el.hidden = false; });
+    }
     document.querySelectorAll('[data-version]').forEach((item) => {
       item.classList.toggle('active', Number(item.dataset.version) === currentVersion);
     });
@@ -232,9 +262,23 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     try { return JSON.parse(localStorage.getItem('learning-model-settings') || '{}'); }
     catch (error) { return {}; }
   })();
-  const BYOK_SYSTEM = '你是学习内容整理助手。只输出一个 JSON 对象，形如 {"html":"...","suggestion":"..."}，不要输出 JSON 之外的内容。';
 
   const providerSelect = $('providerSelect');
+  const composer = $('composer');
+  const promptSelect = document.createElement('select');
+  promptSelect.id = 'promptSelect'; promptSelect.setAttribute('aria-label', '选择记忆方法');
+  window.WB_PROMPTS.methods.forEach((item) => { const option = document.createElement('option'); option.value = item.id; option.textContent = item.name; promptSelect.append(option); });
+  const templateSelect = document.createElement('select');
+  templateSelect.id = 'templateSelect'; templateSelect.setAttribute('aria-label', '选择呈现样式');
+  window.WB_PROMPTS.styles.forEach((item) => { const option = document.createElement('option'); option.value = item.id; option.textContent = item.name; templateSelect.append(option); });
+  const promptRow = document.createElement('div'); promptRow.className = 'provider-row';
+  const promptLabel = document.createElement('label'); promptLabel.htmlFor = 'promptSelect'; promptLabel.textContent = '记忆方法';
+  promptRow.append(promptLabel, promptSelect);
+  const templateRow = document.createElement('div'); templateRow.className = 'provider-row';
+  const templateLabel = document.createElement('label'); templateLabel.htmlFor = 'templateSelect'; templateLabel.textContent = '呈现样式';
+  templateRow.append(templateLabel, templateSelect);
+  composer.insertBefore(promptRow, $('prompt'));
+  composer.insertBefore(templateRow, $('prompt'));
   const providerMode = $('providerMode');
   const confirmBar = $('confirmBar');
   const pipelineStatus = $('pipelineStatus');
@@ -327,15 +371,22 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     );
   }
   function renderByokResult(content) {
-    let text = String(content == null ? '' : content);
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed && typeof parsed === 'object') {
-        text = [parsed.suggestion, parsed.html].filter((item) => typeof item === 'string' && item).join('\n\n') || text;
-      }
-    } catch (error) { /* 非 JSON 时直接展示原文 */ }
-    appendAssistant('学习助手 · 安全代理结果 · 需人工复核', text || '（供应商返回空内容）',
+    let parsed;
+    try { parsed = JSON.parse(String(content == null ? '' : content)); }
+    catch (error) { throw new Error('模型返回内容不是有效 JSON'); }
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.html !== 'string') throw new Error('模型未返回有效 HTML');
+    const renderer = window.WB_RENDER;
+    if (!renderer || typeof renderer.normalizeModelOutput !== 'function' || typeof renderer.sanitizeHtml !== 'function' || typeof renderer.previewInto !== 'function') {
+      throw new Error('安全预览组件不可用');
+    }
+    const normalized = renderer.normalizeModelOutput(content);
+    const html = renderer.sanitizeHtml(normalized.html);
+    renderer.previewInto($('modelPreview'), html);
+    $('preview').querySelectorAll(':scope > :not(#modelPreview):not(#requestJson)').forEach((el) => { el.hidden = true; });
+    $('modelPreview').hidden = false;
+    appendAssistant('学习助手 · 安全代理结果 · 需人工复核', normalized.suggestion || '已生成安全预览，请在右侧检查候选内容。',
       '本结果由安全模型代理返回，需人工复核后才能进入正式内容。');
+    return { html, suggestion: normalized.suggestion };
   }
 
   async function generatePreview(instruction) {
@@ -403,13 +454,16 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       return null;
     }
     const provider = savedModelConfig.provider || providerSelect.value || 'deepseek';
+    const promptSpec = window.WB_PROMPTS.composePrompt(promptSelect.value, templateSelect.value, instruction);
     return {
       mode: 'byok',
+      prompt_id: promptSpec.prompt_id,
+      template_id: promptSpec.template_id,
       provider: provider,
       url: '云端安全模型代理',
       body: {
         model: currentModel(),
-        messages: [{ role: 'system', content: BYOK_SYSTEM }, { role: 'user', content: instruction || '整理学习知识点' }],
+        messages: [{ role: 'system', content: promptSpec.systemPrompt }, { role: 'user', content: promptSpec.instruction }],
         temperature: 0,
         response_format: { type: 'json_object' }
       }
@@ -433,11 +487,38 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     setPipelineStatus('正在通过安全模型代理调用…');
     try {
       const result = await window.WB_MODEL.chat({ provider: pending.provider, model: pending.body.model, messages: pending.body.messages, temperature: 0, max_tokens: 2048, response_format: pending.body.response_format });
-      renderByokResult(result.content || '');
+      const candidate = renderByokResult(result.content || '');
+      setPipelineStatus('正在保存候选版本…');
+      const version = 'candidate-' + Date.now();
+      const versionResponse = await postJson('/api/versions', { version, title: '药物代谢 · AI 候选 ' + version, body: candidate.html });
+      const saved = await versionResponse.json().catch(() => ({}));
+      if (!versionResponse.ok || !saved.id) throw new Error(saved.error || '版本保存失败');
+      const nextId = maxId() + 1;
+      versionData[nextId] = {
+        id: nextId, version, title: saved.title || ('药物代谢 · AI 候选 ' + version),
+        meta: '版本 ' + version + '　·　刚刚　·　AI 候选', first: candidate.suggestion || '', status: '来源保存中', body: candidate.html
+      };
+      persistExtras();
+      const provenanceResponse = await postJson('/api/version-provenance', {
+        version_id: saved.id, origin_kind: 'model', template_id: pending.template_id, prompt_id: pending.prompt_id,
+        provider: pending.provider, model: pending.body.model
+      });
+      const provenance = await provenanceResponse.json().catch(() => ({}));
+      if (!provenanceResponse.ok || !provenance.id) {
+        versionData[nextId].status = '来源保存失败';
+        persistExtras();
+        selectVersion(nextId);
+        throw new Error('正文已保存，但来源信息保存失败：' + (provenance.error || 'provenance_failed'));
+      }
+      versionData[nextId].status = '待审核';
+      await refreshVersions();
+      selectVersion(nextId);
       api.pending = null; confirmBar.hidden = true; hideRequest();
-      setPipelineStatus('调用完成 · 结果需人工复核');
+      setPipelineStatus('调用完成 · 候选版本及来源信息已保存，结果需人工复核');
     } catch (error) {
-      setPipelineStatus(error.message || '模型调用失败');
+      const message = error.message || '模型调用失败';
+      setPipelineStatus(message);
+      notify(message);
     } finally { api.busy = false; }
   }
 
@@ -549,15 +630,10 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     const provider = providerSelect.value || 'synthetic';
     const instruction = value ? task + '：' + value : task;
 
-    if (provider === 'synthetic' && !value) {
-      notify('先输入你希望补充或修改的内容');
-      field.focus();
-      return;
-    }
     appendUser(value || task);
 
     if (provider !== 'synthetic') { byokPreview(instruction); field.value = ''; return; }
-    if (api.online) { generatePreview(instruction); return; }
+    if (api.online) { setPipelineStatus('合成模式按任务类型生成；自由描述仅用于确认后的真实模型调用'); generatePreview(task); return; }
     localPreview(value || task);
     field.value = '';
   });

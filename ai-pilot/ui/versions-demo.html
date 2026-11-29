@@ -79,7 +79,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
 .unimpl-list{list-style:none;margin:0;padding:0;display:grid;gap:9px}
 .unimpl-list li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px;align-items:start;font-size:9.5px;line-height:1.65;color:#656b62}
 .unimpl-list b{font-weight:650;color:#565c53}
-.tag{font-size:8px;line-height:1.6;color:#8a6a4a;background:#f1e8d7;border-radius:4px;padding:1px 5px;white-space:nowrap}
+.tag{font-size:8px;line-height:1.6;color:#8a6a4a;background:#f1e8d7;border-radius:4px;padding:1px 5px;white-space:nowrap}.tag.done{color:#3f6b4a;background:#e6efe4}.tag.partial{color:#7d6a45;background:#f2ead9}
 .foot{grid-column:1/-1;border-top:1px solid var(--line);background:var(--foot,transparent);padding:9px 22px;font-size:9.5px;color:#8b8d83;display:flex;flex-wrap:wrap;gap:3px 16px;justify-content:space-between}
 .toast{position:fixed;top:72px;left:50%;transform:translate(-50%,-10px);opacity:0;background:#29372b;color:#fff;padding:10px 14px;border-radius:9px;font-size:11px;transition:.18s;z-index:9;pointer-events:none;box-shadow:0 8px 24px #332a1522}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -137,18 +137,26 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
     <div>
       <h1 id="previewTitle">药物代谢 · 定稿候选</h1>
       <p class="preview-sub" id="previewMeta">版本 v4　·　今天 14:36　·　输入快照 #a3（讲义第 3 章 + 核对意见）</p>
+      <p class="preview-sub" id="previewSource">来源：未解析</p>
     </div>
     <span class="chip" id="previewStatus" data-state="待审核">待审核</span>
   </div>
-  <section class="sec">
+  <section class="sec" id="htmlBodySection" hidden>
+    <h2>HTML 正文预览（沙箱）</h2>
+    <iframe id="htmlPreview" title="版本 HTML 正文预览" sandbox="" style="width:100%;min-height:320px;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe>
+  </section>
+  <section class="sec" id="textBodySection" hidden>
+    <h2>正文文本</h2><pre id="versionBody" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+  </section>
+  <section class="sec" id="secDefSection">
     <h2>核心定义</h2>
     <p id="secDef">药物代谢（生物转化）是机体将药物转变为极性更高、更易排泄的代谢物的过程，肝脏是主要场所，肠道、肺与肾参与少量转化；代谢既可灭活药物，也可能生成活性代谢物。</p>
   </section>
-  <section class="sec">
+  <section class="sec" id="secFirstSection">
     <h2>首过效应</h2>
     <p id="secFirst">口服药物经胃肠道吸收后，在进入体循环前先经肠壁和肝脏代谢，使进入体循环的原形药量减少，称为首过效应；其强弱受药物理化性质、剂型、剂量、肝血流量与酶活性影响。</p>
   </section>
-  <section class="sec">
+  <section class="sec" id="secCheckSection">
     <h2>需要核对</h2>
     <p id="secCheck">定稿候选已合并影响因素，但具体药物举例与生物利用度换算仍留待人工补充；引用页码待核对。</p>
   </section>
@@ -177,24 +185,25 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(
     </div>
   </div>
   <section class="unimpl" aria-labelledby="unimplTitle">
-    <h2 id="unimplTitle">本 DEMO 未实现</h2>
-    <p class="unimpl-note">以下部分刻意没有实现，页面行为仅用于演示交互流程。</p>
+    <h2 id="unimplTitle">当前能力与边界</h2>
+    <p class="unimpl-note">本页只展示已存在的数据；生成与保存发生在学习助手页。</p>
     <ul class="unimpl-list">
-      <li><span class="tag">未实现</span><span><b>真实模型生成</b>：本地 4 个示例版本的内容是页面内写死的合成文本；云端记录为只读拉取，同样没有调用任何模型。</span></li>
-      <li><span class="tag">未实现</span><span><b>版本持久化到数据库 / 服务端</b>：云端只提供匿名读取，页面写入仍只落在本机 localStorage，不会提交到数据库。</span></li>
-      <li><span class="tag">未实现</span><span><b>加入学习工作台的落库与跨设备同步</b>：只写入本机 localStorage 的 learning-workbench-items，不会提交到后台，也不会同步到其他设备。</span></li>
-      <li><span class="tag">未实现</span><span><b>真实差异算法</b>：差异区显示的是预置的示例文本，没有对两个版本的正文做真实的文本比对。</span></li>
-      <li><span class="tag">未实现</span><span><b>用户身份与权限</b>：没有登录与角色控制；匿名用户只能读取云端，写入需要登录（下一版本提供）。</span></li>
+      <li><span class="tag done">已实现</span><span><b>正文与来源解析</b>：云端目录按稳定 ID 读取正文；来源信息由版本来源接口按版本 ID 读取，读取失败时标记为未解析。</span></li>
+      <li><span class="tag done">已实现</span><span><b>差异对比</b>：按句子级文本比对生成增删行，不做语义级分析。</span></li>
+      <li><span class="tag partial">部分</span><span><b>加入学习工作台</b>：先写入本机引用（只存版本 ID、标题与来源标记，不复制正文）；登录后尝试写入云端 learning_versions，失败时保留本机记录并标记待同步。</span></li>
+      <li><span class="tag partial">部分</span><span><b>跨设备还原</b>：已在同一台机器的第二个浏览器源登录同一账号，验证云端关系、正文与来源可还原；尚未在真实第二台设备上验收。</span></li>
+      <li><span class="tag">未实现</span><span><b>本页账户控制</b>：页面本身不提供登录与角色管理，匿名用户只能读取云端目录。</span></li>
     </ul>
   </section>
 </aside>
 
-<footer class="foot"><span>匿名用户只能读取云端版本；写入需要登录，新增条目仅保存到本机。</span><span>版本管理 · 本地合成 DEMO</span></footer>
+<footer class="foot"><span>匿名用户只能读取云端版本；写入需要登录，新增条目先保存到本机并尝试同步。</span><span>版本管理 · 本地合成 DEMO</span></footer>
 </div>
 <nav class="mobile-nav" id="appMobile" aria-label="主导航"></nav><div class="toast" id="toast"></div>
 <div class="sr" id="live" role="status" aria-live="polite"></div>
 
 
+<script defer src="assets/render.js"></script>
 <script defer src="assets/theme.js"></script>
 <script defer src="assets/supabase-config.js"></script>
 <script defer src="assets/auth.js"></script>

@@ -57,6 +57,19 @@ CREATE TABLE IF NOT EXISTS versions (
     body TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS version_provenance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    version_id INTEGER NOT NULL REFERENCES versions(id) ON DELETE CASCADE,
+    origin_kind TEXT NOT NULL,
+    source_version_id INTEGER REFERENCES versions(id) ON DELETE SET NULL,
+    template_id TEXT,
+    prompt_id TEXT,
+    model TEXT,
+    provider TEXT,
+    status TEXT NOT NULL DEFAULT 'draft',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS version_provenance_version ON version_provenance(version_id, created_at);
 """
 
 
@@ -101,7 +114,8 @@ class LearningStore:
         self._db.commit()
         for name in ("add_template", "get_template", "head", "get_node", "list_nodes", "append_node",
                      "rollback", "create_approval", "consume_approval", "revoke_approval",
-                     "record_event", "list_events", "add_version", "list_versions"):
+                     "record_event", "list_events", "add_version", "list_versions",
+                     "add_version_provenance", "list_version_provenance"):
             setattr(self, name, self._locked(getattr(self, name)))
 
     def _locked(self, func):
@@ -240,3 +254,30 @@ class LearningStore:
 
     def list_versions(self):
         return [dict(row) for row in self._db.execute("SELECT * FROM versions ORDER BY id")]
+
+    def add_version_provenance(self, version_id, origin_kind, *, source_version_id=None, template_id=None,
+                               prompt_id=None, model=None, provider=None, status="draft"):
+        if type(version_id) is not int or (source_version_id is not None and type(source_version_id) is not int):
+            raise ValueError("invalid_version_id")
+        for value in (origin_kind, status):
+            if not isinstance(value, str):
+                raise ValueError("invalid_metadata_code")
+            _code(value)
+        for value in (template_id, prompt_id, model, provider):
+            if value is not None:
+                _code(value)
+        with self._db:
+            cursor = self._db.execute(
+                "INSERT INTO version_provenance "
+                "(version_id, origin_kind, source_version_id, template_id, prompt_id, model, provider, status, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (version_id, origin_kind, source_version_id, template_id, prompt_id, model, provider, status, _now()),
+            )
+        return dict(self._db.execute("SELECT * FROM version_provenance WHERE id = ?", (cursor.lastrowid,)).fetchone())
+
+    def list_version_provenance(self, version_id):
+        if type(version_id) is not int:
+            raise ValueError("invalid_version_id")
+        return [dict(row) for row in self._db.execute(
+            "SELECT * FROM version_provenance WHERE version_id = ? ORDER BY created_at DESC, id DESC", (version_id,)
+        )]

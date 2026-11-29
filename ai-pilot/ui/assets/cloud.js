@@ -31,7 +31,8 @@
             });
           }
           if (!response.ok) throw new Error('cloud_http_' + response.status);
-          return response.status === 204 ? null : response.json();
+          if (response.status === 204 || response.headers.get('content-length') === '0') return null;
+          return response.json();
         }).then(resolve, function (error) { clearTimeout(timer); reject(error); });
     });
   }

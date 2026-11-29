@@ -30,12 +30,21 @@ function loadReviewed(){try{const map=JSON.parse(localStorage.getItem('lwb:revie
 const state={current:'v4',diffOpen:false,reviewed:loadReviewed()};
 let items=[];
 
-async function fetchCloudVersions(){
+function currentSession(){
+  try{return window.WB_AUTH&&window.WB_AUTH.session?window.WB_AUTH.session():null}catch(error){return null}
+}
+async function fetchCloudVersions(allowRefresh){
   if(!SUPABASE_VERSIONS_URL||!SUPABASE_ANON_KEY)return [];
+  const session=currentSession();
+  const token=session&&session.access_token?session.access_token:SUPABASE_ANON_KEY;
   try{
     const response=await fetch(SUPABASE_VERSIONS_URL,{
-      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY,'Accept':'application/json'}
+      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+token,'Accept':'application/json'}
     });
+    if(response.status===401&&session&&allowRefresh){
+      if(window.WB_AUTH&&window.WB_AUTH.refreshIfNeeded)await window.WB_AUTH.refreshIfNeeded();
+      return fetchCloudVersions(false);
+    }
     if(!response.ok)throw new Error('supabase_unavailable');
     const rows=await response.json();
     return Array.isArray(rows)?rows:[];
@@ -77,11 +86,12 @@ function applyCloudVersions(rows){
 function setDataSource(kind){
   const cloud=kind==='cloud';
   const api=kind==='api';
-  const label=cloud?'数据来自云端 Supabase':(api?'数据来自本机学习服务':'本地数据 · 云端为空或不可达');
+  const mine=cloud&&currentSession();
+  const label=cloud?(mine?'数据来自云端 Supabase · 含我的版本':'数据来自云端 Supabase'):(api?'数据来自本机学习服务':'本地数据 · 云端为空或不可达');
   document.getElementById('dataSource').textContent=label;
   document.getElementById('listFoot').replaceChildren('共 '+versions.length+' 个版本',document.createElement('br'),label);
   document.getElementById('sourceHint').textContent=cloud
-    ?'数据来源：云端 Supabase（匿名只读，写入需要登录）'
+    ?(mine?'数据来源：云端 Supabase（登录后可见我的版本，匿名仅见公开版本）':'数据来源：云端 Supabase（匿名只读，登录后可读自己的版本）')
     :(api?'数据来源：本机学习服务 /api/versions（与版本来源接口同一数据源）':'数据来源：本机 localStorage（云端为空或不可达）');
 }
 
@@ -95,7 +105,7 @@ async function fetchLocalVersions(){
 }
 async function loadVersions(){
   const local=await fetchLocalVersions();
-  const cloud=local.length?[]:await fetchCloudVersions();
+  const cloud=local.length?[]:await fetchCloudVersions(true);
   const rows=local.length?local:cloud;
   if(rows.length){
     applyCloudVersions(rows);

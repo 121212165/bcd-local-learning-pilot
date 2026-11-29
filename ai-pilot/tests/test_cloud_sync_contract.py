@@ -38,6 +38,12 @@ class CloudSyncContractTests(unittest.TestCase):
         self.assertNotIn("WB_SYNC_VERSIONS", versions)
         self.assertNotIn("window.WB_SYNC_VERSIONS", sync)
 
+    def test_versions_reads_own_rows_with_session_token(self):
+        versions = (UI / "assets" / "versions.js").read_text(encoding="utf-8")
+        for value in ("currentSession", "window.WB_AUTH", "access_token", "refreshIfNeeded", "fetchCloudVersions(true)"):
+            with self.subTest(value=value):
+                self.assertIn(value, versions)
+
     def test_queue_dedupe_overwrites_same_question(self):
         script = r"""
 const fs = require('fs'), vm = require('vm');

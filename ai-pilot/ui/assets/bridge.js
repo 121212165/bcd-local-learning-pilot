@@ -22,11 +22,15 @@
   function buildGeneratePayload(rows) { return pack('根据错题再出 1 题', rows); }
   function encodeBridge(payload) { return encodeURIComponent(JSON.stringify(payload)); }
   function decodeBridge(value) {
+    if (!value) return null;
+    var data;
     try {
-      var data = JSON.parse(decodeURIComponent(value || ''));
-      if (!data || data.version !== 1 || data.source !== 'wrongbook' || !Array.isArray(data.questions)) return null;
-      return data;
-    } catch (error) { return null; }
+      data = JSON.parse(value);
+    } catch (error) {
+      try { data = JSON.parse(decodeURIComponent(value)); } catch (error2) { return null; }
+    }
+    if (!data || data.version !== 1 || data.source !== 'wrongbook' || !Array.isArray(data.questions)) return null;
+    return data;
   }
   root.WB_BRIDGE = { buildExplainPayload: buildExplainPayload, buildGeneratePayload: buildGeneratePayload, encodeBridge: encodeBridge, decodeBridge: decodeBridge };
 })(window);

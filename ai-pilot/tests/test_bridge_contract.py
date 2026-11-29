@@ -23,6 +23,13 @@ const decoded = api.decodeBridge(api.encodeBridge(explain));
 if (JSON.stringify(decoded) !== JSON.stringify(explain)) throw new Error('roundtrip mismatch');
 if (!explain.task || !explain.preset || !explain.questions[0].stem) throw new Error('explain fields missing');
 if (!generate.questions || generate.questions.length !== 1) throw new Error('generate payload missing question');
+const risky = api.buildExplainPayload({ question: { stem: '稳态约 94%～97%', options: ['甲', '乙'], answer: 0, explain: '比例 50%' }, subjectName: '药理学' });
+const encodedRisky = api.encodeBridge(risky);
+const urlDecoded = decodeURIComponent(encodedRisky);
+const fromUrl = api.decodeBridge(urlDecoded);
+if (!fromUrl || fromUrl.questions[0].stem !== '稳态约 94%～97%') throw new Error('decoded search param mismatch');
+const fromEncoded = api.decodeBridge(encodedRisky);
+if (!fromEncoded || fromEncoded.questions[0].explain !== '比例 50%') throw new Error('encoded param mismatch');
 console.log(JSON.stringify({ explain, generate }));
 """
         completed = subprocess.run(['node', '-e', script, str(bridge)], capture_output=True, text=True)

@@ -71,6 +71,7 @@ def signup(base, anon, email, password, service_key=''):
 def main():
     parser = argparse.ArgumentParser(description='验证 Supabase 版本行级隔离')
     parser.add_argument('--url', default='http://127.0.0.1:55321')
+    parser.add_argument('--anon-key', default=os.environ.get('LWB_SUPABASE_ANON_KEY', ''))
     parser.add_argument('--service-key', default=os.environ.get('LWB_SUPABASE_SERVICE_ROLE_KEY', ''))
     args = parser.parse_args()
     if not args.anon_key:

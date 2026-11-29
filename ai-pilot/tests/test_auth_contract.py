@@ -74,6 +74,14 @@ class AuthContractTests(unittest.TestCase):
                 with self.subTest(path=path):
                     self.assertNotIn("service_role", path.read_text(encoding="utf-8"))
 
+    def test_verification_scripts_accept_anon_and_service_keys(self):
+        for name in ("verify_auth_isolation.py", "verify_rls.py"):
+            source = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+            with self.subTest(script=name):
+                self.assertIn("'--anon-key'", source)
+                self.assertIn("'--service-key'", source)
+                self.assertIn("args.anon_key", source)
+
 
 if __name__ == "__main__":
     unittest.main()

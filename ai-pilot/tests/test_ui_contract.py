@@ -47,6 +47,12 @@ class SyncWiringTests(unittest.TestCase):
         self.assertGreaterEqual(script.count("provider: providerSelect.value"), 2)
         self.assertIn("body: {\n        provider: providerSelect.value", script)
 
+    def test_assistant_offline_badge_is_cloud_aware(self):
+        script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
+        for value in ("cloudReady()", "云端代理模式 · 本地服务未连接", "真实模型经云端安全代理调用"):
+            with self.subTest(value=value):
+                self.assertIn(value, script)
+
     def test_settings_connectivity_uses_cloud_proxy(self):
         script = (UI / "assets" / "settings.js").read_text(encoding="utf-8")
         self.assertIn("window.WB_MODEL.chat({ provider: provider", script)

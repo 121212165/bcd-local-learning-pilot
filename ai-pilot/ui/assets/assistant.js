@@ -416,12 +416,24 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     providerMode.textContent = '仅目录 · 未接入代理（不可调用）';
     providerMode.classList.remove('live');
   }
+  function cloudReady() {
+    return !!(window.WB_AUTH && window.WB_AUTH.session && window.WB_AUTH.session() && savedModelConfig.provider && savedModelConfig.model);
+  }
   function goOffline() {
     api.online = false;
     api.csrf = null;
-    connBadge.textContent = '离线演示模式 · 未连接服务端';
-    connBadge.classList.add('conn-offline');
-    composeNote.textContent = '离线演示：真实供应商仅在登录并确认后通过安全代理调用；合成模式可离线使用';
+    if (cloudReady()) {
+      if (providerSelect.value === 'synthetic' && hasOption(savedModelConfig.provider)) providerSelect.value = savedModelConfig.provider;
+      connBadge.textContent = '云端代理模式 · 本地服务未连接';
+      connBadge.classList.remove('conn-offline');
+      composeNote.textContent = '真实模型经云端安全代理调用；本地服务未连接只影响链接抓取';
+      const note = document.querySelector('.system-note');
+      if (note) note.textContent = '云端模式 · 真实模型经安全代理调用，确认后才会发送。';
+    } else {
+      connBadge.textContent = '离线演示模式 · 未连接服务端';
+      connBadge.classList.add('conn-offline');
+      composeNote.textContent = '离线演示：真实供应商仅在登录并确认后通过安全代理调用；合成模式可离线使用';
+    }
     renderProviderMode();
     setPipelineStatus('');
   }

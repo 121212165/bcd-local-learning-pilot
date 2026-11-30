@@ -11,6 +11,7 @@ class PromptsContractTests(unittest.TestCase):
         self.assertEqual(2, source.count(".map(([id, name, desc, systemPrompt])"))
         for token in (
             "active-recall", "spaced-repetition", "feynman", "cornell", "error-analysis",
+            "memory-palace", "acronym", "story-chain", "dual-coding", "elaborative-interrogation", "interleaving",
             "knowledge-card", "comparison-table", "timeline", "qa-flashcards", "minimal-outline",
             "function composePrompt(promptId, templateId, instruction)", "prompt_id", "template_id",
             "只返回 JSON 对象",

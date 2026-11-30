@@ -62,7 +62,8 @@
     const name = file.name.toLowerCase();
     const ext = name.split('.').pop();
     const limits = { md: 2 * 1024 * 1024, txt: 2 * 1024 * 1024, html: 2 * 1024 * 1024, csv: 2 * 1024 * 1024, json: 2 * 1024 * 1024, docx: 5 * 1024 * 1024, pdf: 10 * 1024 * 1024 };
-    if (!(ext in limits)) throw new Error('暂不支持此文件格式');
+    if (ext === 'doc') throw new Error('不支持旧版 .doc，请在 Word 中另存为 .docx 或 PDF');
+    if (!(ext in limits)) throw new Error('暂不支持此文件格式（支持 md / txt / html / csv / json / docx / pdf）');
     if (file.size > limits[ext]) throw new Error('文件超过大小限制');
     let content;
     if (ext === 'docx') {
@@ -91,7 +92,7 @@
         }
         if (!compressed) throw new Error();
         content = xmlText(compressed.slice(0, MAX_TEXT));
-      } catch (error) { throw new Error(error && error.message === '解压内容超过限制' ? error.message : 'Word 文档解析失败，请另存为 md/html/txt'); }
+      } catch (error) { throw new Error(error && error.message === '解压内容超过限制' ? error.message : 'Word 文档解析失败，请确认文件是 .docx（旧版 .doc 请另存为 .docx）'); }
     } else if (ext === 'pdf') {
       const pdfjs = await loadPdfjs();
       const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, enableXfa: false, useWorkerFetch: false });

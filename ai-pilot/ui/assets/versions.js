@@ -410,6 +410,17 @@ themeSelect.addEventListener('change',()=>{
 new MutationObserver(()=>{const want=themeSelect.value;if(document.documentElement.dataset.theme!==want)document.documentElement.dataset.theme=want}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 
 renderList();
-loadVersions().then(list=>{items=list;render()});
+loadVersions().then(list=>{
+  items=list;render();
+  const deepId=new URLSearchParams(location.search).get('id');
+  if(deepId){
+    const target=versions.find(v=>String(v.id)===deepId);
+    if(target){
+      selectVersion(target.id);
+      const active=document.querySelector('.version-item.active');
+      if(active)active.scrollIntoView({block:'center'});
+    }
+  }
+});
 if(window.WB_SYNC)window.WB_SYNC.pull().then(()=>{items=loadItems();state.reviewed=loadReviewed();render()});
 })();

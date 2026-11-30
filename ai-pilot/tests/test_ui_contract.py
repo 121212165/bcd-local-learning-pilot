@@ -36,6 +36,25 @@ class SyncWiringTests(unittest.TestCase):
                 self.assertIn("assets/cloud.js", html)
                 self.assertIn("assets/sync.js", html)
 
+    def test_login_confirm_field_hidden_in_login_mode(self):
+        shell = (UI / "assets" / "shell.css").read_text(encoding="utf-8")
+        login = (UI / "login.html").read_text(encoding="utf-8")
+        self.assertIn(".auth-field[hidden] { display: none; }", shell)
+        self.assertIn('id="confirmField" hidden', login)
+
+    def test_assistant_preset_rows_anchor_inside_composer(self):
+        script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
+        self.assertIn("closest('.composer-box')", script)
+
+    def test_library_lists_cloud_materials_and_supports_upload(self):
+        html = (UI / "library.html").read_text(encoding="utf-8")
+        script = (UI / "assets" / "library.js").read_text(encoding="utf-8")
+        self.assertIn('id="myMaterials"', html)
+        self.assertIn('id="materialFile"', html)
+        self.assertIn("versions-demo.html?id=", script)
+        self.assertIn("WB_CLOUD.get('versions'", script)
+        self.assertIn("is_seed=eq.false", script)
+
     def test_every_page_declares_csp_meta(self):
         for page in UI.glob("*.html"):
             if page.name == "sandbox.html":

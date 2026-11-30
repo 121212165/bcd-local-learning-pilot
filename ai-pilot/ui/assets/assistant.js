@@ -324,8 +324,9 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   const templateRow = document.createElement('div'); templateRow.className = 'provider-row';
   const templateLabel = document.createElement('label'); templateLabel.htmlFor = 'templateSelect'; templateLabel.textContent = '呈现样式';
   templateRow.append(templateLabel, templateSelect);
-  composer.insertBefore(promptRow, $('prompt'));
-  composer.insertBefore(templateRow, $('prompt'));
+  const composerAnchor = $('prompt').closest('.composer-box') || $('prompt');
+  composer.insertBefore(promptRow, composerAnchor);
+  composer.insertBefore(templateRow, composerAnchor);
   if (bridgePayload) {
     const q = bridgePayload.questions.map((item, index) => '错题' + (index + 1) + '（' + String(item.subject || '') + ' · ' + String(item.chapter || '') + '）：' + item.stem + '；选项：' + item.options.join(' / ') + '；正确答案：' + item.options[item.answer] + '；解析：' + String(item.explain || '') + '；章节要点：' + (Array.isArray(item.points) ? item.points.map(String).join('；') : String(item.points || ''))).join('\n\n');
     const taskSelect = $('taskSelect');

@@ -56,6 +56,21 @@ mark{background:#f3e7c8;color:inherit;border-radius:3px;padding:0 1px}
       <p>三门课的结构化知识点都在这。展开章节读要点，或直接跳到本章自测；答题进度会自动记在本机。</p>
     </div>
 
+    <section class="my-materials" id="myMaterials" aria-label="我的资料">
+      <div class="materials-head">
+        <div>
+          <h2>我的资料</h2>
+          <p id="materialsHint">登录后显示云端资料，可直接上传 docx / pdf / md 等文件。</p>
+        </div>
+        <div class="materials-actions">
+          <span id="materialsCount" class="muted"></span>
+          <label class="btn material-upload" for="materialFile">上传资料<input id="materialFile" type="file" accept=".md,.txt,.html,.csv,.json,.docx,.pdf" multiple hidden></label>
+          <a class="btn btn-ghost" href="versions-demo.html">管理全部 →</a>
+        </div>
+      </div>
+      <div class="materials-grid" id="materialsGrid"></div>
+    </section>
+
     <section class="lib-toolbar" aria-label="筛选课程">
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.2-3.2"></path></svg>
@@ -93,6 +108,8 @@ mark{background:#f3e7c8;color:inherit;border-radius:3px;padding:0 1px}
 <script defer src="assets/theme.js"></script>
 <script defer src="assets/supabase-config.js"></script>
 <script defer src="assets/auth.js"></script>
+<script defer src="assets/cloud.js"></script>
+<script defer src="assets/intake.js"></script>
 <script defer src="assets/nav.js"></script>
 <script defer src="assets/library.js"></script>
 </body>

@@ -118,6 +118,87 @@
     }
   });
 
+  var materialsEl = document.getElementById('myMaterials');
+  var materialsGrid = document.getElementById('materialsGrid');
+  var materialsHint = document.getElementById('materialsHint');
+  var materialsCount = document.getElementById('materialsCount');
+  var materialFile = document.getElementById('materialFile');
+
+  function shortDate(value) {
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  function renderMaterials(rows) {
+    materialsEl.hidden = false;
+    materialsCount.textContent = rows.length + ' 份';
+    if (!rows.length) {
+      materialsGrid.innerHTML = '<p class="materials-empty">还没有云端资料。点“上传资料”添加第一份，或在版本管理中导入。</p>';
+      return;
+    }
+    materialsGrid.innerHTML = rows.map(function (row) {
+      return '<a class="material-card" href="versions-demo.html?id=' + encodeURIComponent(row.id) + '">' +
+        '<b>' + esc(row.title || '未命名资料') + '</b>' +
+        '<span>' + esc(row.version || '') + ' · ' + esc(shortDate(row.created_at)) + '</span></a>';
+    }).join('');
+  }
+
+  function loadMaterials() {
+    materialsEl.hidden = false;
+    if (!window.WB_AUTH || !window.WB_AUTH.session()) {
+      materialsCount.textContent = '';
+      materialsHint.innerHTML = '登录后显示你的云端资料，并支持上传 docx / pdf / md。 <a href="login.html?return=library.html">去登录</a>';
+      materialsGrid.innerHTML = '';
+      return;
+    }
+    if (!window.WB_CLOUD) { materialsHint.textContent = '云端模块未加载，请刷新重试。'; return; }
+    materialsHint.textContent = '正在读取云端资料…';
+    window.WB_CLOUD.get('versions', 'select=id,version,title,created_at&is_seed=eq.false&order=id.desc&limit=200')
+      .then(function (rows) {
+        materialsHint.textContent = '上传后会进入云端，换设备登录同一账号即可看到。';
+        renderMaterials(Array.isArray(rows) ? rows : []);
+      })
+      .catch(function () {
+        materialsHint.textContent = '云端资料暂时不可用，请稍后刷新重试。';
+      });
+  }
+
+  if (materialFile) {
+    materialFile.addEventListener('change', async function (event) {
+      var files = Array.prototype.slice.call(event.target.files || []);
+      event.target.value = '';
+      if (!files.length) return;
+      if (!window.WB_CLOUD || !window.WB_AUTH || !window.WB_AUTH.session()) { materialsHint.textContent = '请先登录再上传资料。'; return; }
+      if (!window.WB_INTAKE) { materialsHint.textContent = '文件读入模块未加载，请刷新重试。'; return; }
+      var done = 0, failed = [];
+      materialsHint.textContent = '正在上传 ' + files.length + ' 份资料…';
+      for (var i = 0; i < files.length; i++) {
+        var before = window.WB_INTAKE.items.length;
+        try {
+          var item = await window.WB_INTAKE.addFile(files[i]);
+          await window.WB_CLOUD.request('versions', {
+            method: 'POST',
+            headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify({
+              version: 'U' + Date.now().toString(36).toUpperCase(),
+              title: item.name.replace(/\.[^.]+$/, '') || item.name,
+              body: item.content
+            })
+          });
+          done++;
+        } catch (error) {
+          failed.push(files[i].name + '：' + (error && error.message ? error.message : '上传失败'));
+        } finally {
+          while (window.WB_INTAKE.items.length > before) window.WB_INTAKE.remove(window.WB_INTAKE.items.length - 1);
+        }
+      }
+      materialsHint.textContent = (done ? '已上传 ' + done + ' 份。' : '没有资料上传成功。') + (failed.length ? ' 失败：' + failed.join('；') : '');
+      loadMaterials();
+    });
+  }
+  loadMaterials();
+
   if (params.get('q')) { state.q = params.get('q'); searchEl.value = state.q; }
   render();
 })();

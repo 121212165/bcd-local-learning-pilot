@@ -18,6 +18,7 @@
       RATE_LIMITED: '调用次数已达上限，请稍后再试',
       RATE_LIMIT_UNAVAILABLE: '配额服务暂不可用，请稍后再试',
       PROVIDER_ERROR: '模型供应商暂时无法响应',
+      PROVIDER_TIMEOUT: '供应商响应超时，请稍后重试',
       PROXY_FAILED: '模型代理调用失败，请稍后重试',
       PROXY_UNAVAILABLE: '模型代理暂不可用，请稍后重试',
       INVALID_MESSAGES: '对话内容无效',
@@ -59,7 +60,16 @@
             return request(endpoint, method, body, true);
           });
         }
-        return response.json().catch(function () { return {}; }).then(function (data) { if (!response.ok) { var code = data && (data.code || data.error); throw new Error(errorMessage(code)); } return data; });
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          if (!response.ok) {
+            var code = data && (data.code || data.error);
+            var message = errorMessage(code);
+            if (data && data.detail) message += '：' + String(data.detail).slice(0, 180);
+            else if (data && data.upstream_status) message += '（HTTP ' + data.upstream_status + '）';
+            throw new Error(message);
+          }
+          return data;
+        });
       })
       .catch(function (error) { if (error && error.message !== 'Failed to fetch' && error.message !== 'NetworkError when attempting to fetch resource.') throw error; throw new Error(errorMessage('network_error')); });
   }

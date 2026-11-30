@@ -80,9 +80,19 @@
   $('provider').addEventListener('change', updateProvider);
   $('modelName').addEventListener('change', persistConfig);
   $('baseUrl').addEventListener('change', persistConfig);
-  $('testConnectivity').addEventListener('click', function(){
+  $('testConnectivity').addEventListener('click', async function(){
     persistConfig();
-    $('requestPreview').textContent = '请求预览（未发送）：POST ' + (config.baseUrl || '(未设置 Base URL)').replace(/\/+$/, '') + '/chat/completions · model=' + (config.model || '(未设置模型)');
+    var status = $('requestPreview');
+    if (!window.WB_MODEL) { status.textContent = '云端模块未加载，请刷新重试。'; return; }
+    var provider = $('provider').value;
+    var model = $('modelName').value.trim();
+    status.textContent = '正在通过云端代理测试 ' + provider + ' …';
+    try {
+      var result = await window.WB_MODEL.chat({ provider: provider, model: model || undefined, messages: [{ role: 'user', content: 'ping' }], max_tokens: 8 });
+      status.textContent = '连通成功：' + String(result.content || '(空响应)').slice(0, 80);
+    } catch (error) {
+      status.textContent = '测试失败：' + (error && error.message ? error.message : '未知错误');
+    }
   });
   $('exportData').addEventListener('click', function(){
     var local = {};

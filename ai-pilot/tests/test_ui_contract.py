@@ -47,6 +47,11 @@ class SyncWiringTests(unittest.TestCase):
         self.assertGreaterEqual(script.count("provider: providerSelect.value"), 2)
         self.assertIn("body: {\n        provider: providerSelect.value", script)
 
+    def test_settings_connectivity_uses_cloud_proxy(self):
+        script = (UI / "assets" / "settings.js").read_text(encoding="utf-8")
+        self.assertIn("window.WB_MODEL.chat({ provider: provider", script)
+        self.assertIn("测试失败：", script)
+
     def test_assistant_preset_rows_anchor_inside_composer(self):
         script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
         self.assertIn("closest('.composer-box')", script)

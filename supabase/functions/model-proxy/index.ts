@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, originAllowed } from "../_shared/cors.ts";
 import { decryptSecret } from "../_shared/crypto.ts";
-import { PROVIDERS, isKnownProvider, resolvesToPublicHost, validCustomUrl, type Provider } from "../_shared/providers.ts";
+import { PROVIDERS, customChatEndpoint, isKnownProvider, resolvesToPublicHost, validCustomUrl, type Provider } from "../_shared/providers.ts";
 
 const response = (body: unknown, status: number, headers: HeadersInit) => new Response(JSON.stringify(body), { status, headers: { ...Object.fromEntries(new Headers(headers)), "Content-Type": "application/json" } });
 const errorResponse = (code: string, status: number, headers: HeadersInit) => response({ error: code }, status, headers);
@@ -77,7 +77,7 @@ Deno.serve(async (request) => {
         await audit(false, 400, null);
         return errorResponse("INVALID_ENDPOINT", 400, cors);
       }
-      endpoint = keyRow.base_url;
+      endpoint = customChatEndpoint(keyRow.base_url);
     } else {
       endpoint = PROVIDERS[provider as Exclude<Provider, "custom">].url;
     }
@@ -95,14 +95,34 @@ Deno.serve(async (request) => {
     }
     if (!upstream.ok) {
       await audit(false, upstream.status, null);
-      return errorResponse("PROVIDER_ERROR", 502, cors);
+      let detail = "";
+      try {
+        const text = await upstream.text();
+        try {
+          const parsed = JSON.parse(text);
+          const candidate = parsed?.error?.message ?? parsed?.error ?? parsed?.message ?? "";
+          detail = typeof candidate === "string" ? candidate : JSON.stringify(candidate);
+        } catch {
+          detail = text;
+        }
+      } catch {
+        detail = "";
+      }
+      detail = detail.replace(/\s+/g, " ").trim()
+        .replace(/sk-[A-Za-z0-9_-]{4,}/g, "sk-***")
+        .replace(/Bearer\s+[^\s]+/gi, "Bearer ***")
+        .slice(0, 180);
+      return response({ error: "PROVIDER_ERROR", upstream_status: upstream.status, detail }, 502, cors);
     }
     const result = await upstream.json();
     const content = typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content : "";
     await audit(true, 200, content.length);
     return response({ content, usage: result.usage ?? null, provider, model: model ?? result.model ?? null, request_id: result.id ?? null }, 200, cors);
-  } catch {
+  } catch (error) {
     await audit(false, 502, null);
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      return response({ error: "PROVIDER_TIMEOUT", detail: "供应商响应超时（30 秒）" }, 504, cors);
+    }
     return errorResponse("PROXY_FAILED", 502, cors);
   }
 });

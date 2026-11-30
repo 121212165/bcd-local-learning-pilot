@@ -1,5 +1,5 @@
 import { assertEquals, assertFalse, assert } from "jsr:@std/assert@1";
-import { isPublicIp, resolvesToPublicHost, validCustomUrl } from "./providers.ts";
+import { customChatEndpoint, isPublicIp, resolvesToPublicHost, validCustomUrl } from "./providers.ts";
 
 Deno.test("validCustomUrl only accepts public https endpoints", () => {
   assert(validCustomUrl("https://api.example.com/v1/chat"));
@@ -15,6 +15,13 @@ Deno.test("validCustomUrl only accepts public https endpoints", () => {
   assertFalse(validCustomUrl("https://169.254.169.254/latest/meta-data/"));
   assertFalse(validCustomUrl("https://127.0.0.1#@example.com/"));
   assertFalse(validCustomUrl("https://example.com%2f@127.0.0.1/"));
+});
+
+Deno.test("customChatEndpoint appends the OpenAI-compatible path once", () => {
+  assertEquals(customChatEndpoint("https://apikey.casa/v1"), "https://apikey.casa/v1/chat/completions");
+  assertEquals(customChatEndpoint("https://apikey.casa/v1/"), "https://apikey.casa/v1/chat/completions");
+  assertEquals(customChatEndpoint("https://apikey.casa/v1/chat/completions"), "https://apikey.casa/v1/chat/completions");
+  assertEquals(customChatEndpoint("https://apikey.casa/v1/chat/completions/"), "https://apikey.casa/v1/chat/completions");
 });
 
 Deno.test("isPublicIp rejects internal and multicast ranges", () => {

@@ -12,6 +12,11 @@ export function isKnownProvider(value: unknown): value is Provider {
   return typeof value === "string" && (value === "custom" || Object.hasOwn(PROVIDERS, value));
 }
 
+export function customChatEndpoint(baseUrl: string): string {
+  const base = baseUrl.trim().replace(/\/+$/, "");
+  return /\/chat\/completions$/i.test(base) ? base : `${base}/chat/completions`;
+}
+
 function isPrivateIpv4(parts: number[]): boolean {
   const [a, b, c] = parts;
   if (a === 0 || a === 10 || a === 127 || a >= 224) return true;

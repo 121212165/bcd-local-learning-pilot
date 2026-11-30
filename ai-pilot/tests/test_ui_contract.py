@@ -42,6 +42,11 @@ class SyncWiringTests(unittest.TestCase):
         self.assertIn(".auth-field[hidden] { display: none; }", shell)
         self.assertIn('id="confirmField" hidden', login)
 
+    def test_byok_request_body_carries_provider(self):
+        script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
+        self.assertGreaterEqual(script.count("provider: providerSelect.value"), 2)
+        self.assertIn("body: {\n        provider: providerSelect.value", script)
+
     def test_assistant_preset_rows_anchor_inside_composer(self):
         script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
         self.assertIn("closest('.composer-box')", script)

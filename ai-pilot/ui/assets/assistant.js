@@ -550,6 +550,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       provider: providerSelect.value,
       url: '云端安全模型代理',
       body: {
+        provider: providerSelect.value,
         model: currentModel(),
         messages: [{ role: 'system', content: promptSpec.systemPrompt }, { role: 'user', content: promptSpec.instruction }],
         temperature: 0,

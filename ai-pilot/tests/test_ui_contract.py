@@ -42,10 +42,11 @@ class SyncWiringTests(unittest.TestCase):
         self.assertIn(".auth-field[hidden] { display: none; }", shell)
         self.assertIn('id="confirmField" hidden', login)
 
-    def test_byok_request_body_carries_provider(self):
+    def test_assistant_request_uses_saved_model_id_and_not_provider(self):
         script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
-        self.assertGreaterEqual(script.count("provider: providerSelect.value"), 2)
-        self.assertIn("body: {\n        provider: providerSelect.value", script)
+        self.assertIn("model_id:", script)
+        self.assertNotIn("provider: providerSelect.value", script)
+        self.assertIn("WB_MODEL.chat", script)
 
     def test_assistant_offline_badge_is_cloud_aware(self):
         script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
@@ -53,9 +54,9 @@ class SyncWiringTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIn(value, script)
 
-    def test_settings_connectivity_uses_cloud_proxy(self):
+    def test_settings_connectivity_uses_saved_model_id_proxy(self):
         script = (UI / "assets" / "settings.js").read_text(encoding="utf-8")
-        self.assertIn("window.WB_MODEL.chat({ provider: provider", script)
+        self.assertIn("window.WB_MODEL.testModel(row.id)", script)
         self.assertIn("测试失败：", script)
 
     def test_assistant_preset_rows_anchor_inside_composer(self):
@@ -113,17 +114,17 @@ class AssistantBackendWiringTests(unittest.TestCase):
     def setUp(self):
         self.html = (UI / "assistant-demo.html").read_text(encoding="utf-8") + (UI / "assets/assistant.js").read_text(encoding="utf-8")
 
-    def test_page_calls_backend_endpoints(self):
-        for endpoint in ("/api/session", "/api/providers", "/api/preview", "/api/confirm"):
-            with self.subTest(endpoint=endpoint):
-                self.assertIn(endpoint, self.html)
+    def test_page_keeps_only_auxiliary_local_backend_calls(self):
+        self.assertIn("/api/session", self.html)
+        self.assertNotIn("/api/providers", self.html)
+        self.assertNotIn("/api/preview", self.html)
+        self.assertNotIn("/api/confirm", self.html)
 
-    def test_page_has_provider_selector(self):
-        self.assertIn('id="providerSelect"', self.html)
-        self.assertIn("callable", self.html)          # 不可调用项据 callable 置灰
-        self.assertIn("合成模式", self.html)          # 默认合成模式的选项文案
-        self.assertIn("安全代理调用", self.html)
-        self.assertIn("仅本地合成", self.html)
+    def test_assistant_has_no_provider_setup_or_request_json_preview(self):
+        self.assertNotIn('id="providerSelect"', self.html)
+        self.assertNotIn('id="requestJson"', self.html)
+        self.assertIn('id="modelPreview"', self.html)
+        self.assertIn("配置模型", self.html)
 
     def test_page_is_two_step_without_auto_send(self):
         self.assertIn('id="confirmBtn"', self.html)
@@ -200,14 +201,22 @@ class ByokPageTests(unittest.TestCase):
         self.assertIn("row.updated_at", self.settings)
         self.assertNotIn("row.api_key", self.settings)
 
-    def test_proxy_supported_providers_are_selectable(self):
-        self.assertIn("安全代理调用", self.html)
-        expected = {"deepseek", "qwen", "doubao", "kimi", "zhipu", "custom"}
-        options = _provider_options(self.html)
-        self.assertEqual(expected, set(options), "供应商下拉应只保留代理实际支持的条目")
-        for provider_id, (attrs, label) in options.items():
-            with self.subTest(provider=provider_id):
-                self.assertNotIn("disabled", attrs, "代理已接入的供应商应可选择")
+    def test_assistant_uses_chat_selection_then_default_without_course_selection(self):
+        script = (UI / "assets" / "assistant.js").read_text(encoding="utf-8")
+        html = (UI / "assistant-demo.html").read_text(encoding="utf-8")
+        self.assertIn('id="modelSelect"', script + html)
+        self.assertIn("model_id:", script)
+        self.assertIn("$('modelSelect').value || catalog.default_model_id", script)
+        self.assertNotIn("course_selections", script + html)
+        self.assertNotIn("courseSelection", script + html)
+        self.assertNotIn("courseId", script + html)
+        self.assertNotIn("data-course-id", html)
+        self.assertNotIn("course_id: courseId", script)
+        self.assertIn("catalog.default_model_id", script)
+        self.assertIn("请先前往个人设置配置", script)
+        self.assertIn("模型调用失败", script)
+        self.assertNotIn("localPreview(value || task)", script)
+        self.assertNotIn("provider: providerSelect.value", script)
 
     def test_model_candidate_is_sanitized_preview_and_saved_with_provenance(self):
         for contract in ("WB_RENDER", "normalize", "sanitize", "previewInto", "/api/versions", "/api/version-provenance", "origin_kind", "template_id", "prompt_id"):

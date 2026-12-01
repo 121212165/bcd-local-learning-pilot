@@ -31,7 +31,17 @@
       DATABASE_ERROR: '云端服务暂时不可用',
       REQUEST_FAILED: '云端请求失败，请稍后重试',
       ORIGIN_FORBIDDEN: '请求来源不受支持',
-      METHOD_NOT_ALLOWED: '不支持的请求方式'
+      METHOD_NOT_ALLOWED: '不支持的请求方式',
+      INVALID_RESOURCE: '请求资源无效',
+      INVALID_BODY: '请求参数格式无效',
+      INVALID_PATCH: '修改字段无效',
+      EMPTY_PATCH: '没有可保存的修改',
+      INVALID_LABEL: '密钥标签不能为空',
+      CREDENTIAL_NOT_FOUND: '密钥记录不存在',
+      CREDENTIAL_ID_REQUIRED: '请选择密钥',
+      MODEL_NOT_FOUND: '模型记录不存在',
+      MODEL_ID_REQUIRED: '模型 ID 不能为空',
+      MODEL_ID_TOO_LONG: '模型 ID 不能超过 200 个字符'
     })[code] || '云端请求失败，请稍后重试';
   }
   var functionsBase = String(config.url || '').replace(/\/+$/, '') + '/functions/v1/';
@@ -73,14 +83,33 @@
       })
       .catch(function (error) { if (error && error.message !== 'Failed to fetch' && error.message !== 'NetworkError when attempting to fetch resource.') throw error; throw new Error(errorMessage('network_error')); });
   }
+  function vault(resource, method, id, body) {
+    var query = '?resource=' + encodeURIComponent(resource);
+    if (id) query += '&id=' + encodeURIComponent(id);
+    return request(vaultEndpoint + query, method, body);
+  }
   window.WB_MODEL = {
-    saveKey: function (provider, apiKey, baseUrl) {
-      var payload = { provider: provider, api_key: apiKey };
+    saveKey: function (provider, apiKey, baseUrl, label) {
+      var payload = { provider: provider, api_key: apiKey, label: label };
       if (baseUrl) payload.base_url = baseUrl;
-      return request(vaultEndpoint, 'POST', payload);
+      return vault('credentials', 'POST', null, payload);
     },
-    listKeys: function () { return request(vaultEndpoint, 'GET'); },
-    deleteKey: function (provider) { return request(vaultEndpoint + '?provider=' + encodeURIComponent(provider), 'DELETE'); },
-    chat: function (params) { return request(proxyEndpoint, 'POST', params); }
+    listKeys: function () { return vault('credentials', 'GET'); },
+    updateCredential: function (id, changes) { return vault('credentials', 'PATCH', id, changes); },
+    deleteCredential: function (id) { return vault('credentials', 'DELETE', id); },
+    listModels: function () { return vault('models', 'GET'); },
+    createModel: function (credentialId, provider, model) { return vault('models', 'POST', null, { credential_id: credentialId, provider: provider, model: model }); },
+    updateModel: function (id, model) { return vault('models', 'PATCH', id, { model: model }); },
+    deleteModel: function (id) { return vault('models', 'DELETE', id); },
+    setDefaultModel: function (id) { return vault('defaults', 'POST', null, { model_id: id }); },
+    clearDefaultModel: function () { return vault('defaults', 'DELETE'); },
+    testModel: function (id) { return request(proxyEndpoint, 'POST', { model_id: id, messages: [{ role: 'user', content: 'ping' }], max_tokens: 8 }); },
+    chat: function (params) {
+      var allowed = {};
+      ['model_id', 'messages', 'max_tokens', 'temperature', 'response_format'].forEach(function (key) {
+        if (Object.prototype.hasOwnProperty.call(params, key)) allowed[key] = params[key];
+      });
+      return request(proxyEndpoint, 'POST', allowed);
+    }
   };
 })();

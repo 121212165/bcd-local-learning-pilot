@@ -72,6 +72,22 @@ class ModelProxyContractTests(unittest.TestCase):
         self.assertIn('provider === "custom"', source)
         self.assertIn("validCustomUrl", source)
 
+    def test_proxy_resolves_model_and_owner_scoped_credential(self):
+        source = (FUNCTIONS / "model-proxy" / "index.ts").read_text(encoding="utf-8")
+        self.assertIn('body?.model_id', source)
+        self.assertIn('db.from("user_models")', source)
+        self.assertIn('.eq("owner", owner)', source)
+        self.assertIn('db.from("user_api_credentials")', source)
+        self.assertIn('MODEL_NOT_FOUND', source)
+        self.assertNotIn('db.from("user_api_keys")', source)
+        self.assertNotIn('provider = typeof body?.provider', source)
+        self.assertNotRegex(source, r'console\\.(?:log|error|warn)')
+
+    def test_provider_error_does_not_expose_upstream_detail(self):
+        source = (FUNCTIONS / "model-proxy" / "index.ts").read_text(encoding="utf-8")
+        self.assertIn('response({ error: "PROVIDER_ERROR", upstream_status: upstream.status }, 502, cors)', source)
+        self.assertNotRegex(source, r'upstream_status:\s*upstream\.status,\s*detail')
+
     def test_secrets_never_echoed_and_frontend_has_no_service_role(self):
         source = "\n".join(p.read_text(encoding="utf-8") for p in FUNCTIONS.rglob("*.ts"))
         self.assertIn("auth.getUser", source)

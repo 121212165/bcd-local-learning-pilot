@@ -40,15 +40,13 @@ Deno.serve(async (request) => {
     const raw = await request.text();
     if (new TextEncoder().encode(raw).length > 64 * 1024) return errorResponse("BODY_TOO_LARGE", 413, cors);
     const body = JSON.parse(raw);
-    provider = typeof body?.provider === "string" ? body.provider : "";
-    if (!isKnownProvider(provider)) return errorResponse("INVALID_PROVIDER", 400, cors);
+    if (typeof body?.model_id !== "string" || !body.model_id.trim()) return errorResponse("MODEL_NOT_FOUND", 404, cors);
     if (!Array.isArray(body.messages) || !body.messages.length || body.messages.some((m: any) => !m || !["system", "user", "assistant"].includes(m.role) || typeof m.content !== "string")) return errorResponse("INVALID_MESSAGES", 400, cors);
     if (body.max_tokens !== undefined && (!Number.isInteger(body.max_tokens) || body.max_tokens < 1 || body.max_tokens > 2048)) return errorResponse("INVALID_MAX_TOKENS", 400, cors);
     if (body.temperature !== undefined && (typeof body.temperature !== "number" || body.temperature < 0 || body.temperature > 2)) return errorResponse("INVALID_TEMPERATURE", 400, cors);
     if (body.response_format !== undefined && (!body.response_format || typeof body.response_format !== "object")) return errorResponse("INVALID_RESPONSE_FORMAT", 400, cors);
-    model = typeof body.model === "string" && body.model.length <= 128 ? body.model : null;
     promptChars = body.messages.reduce((n: number, m: { content: string }) => n + m.content.length, 0);
-    const { data: reservationId, error: reserveError } = await db.rpc("reserve_model_call", { p_owner: owner, p_client_ip: ip, p_provider: provider, p_model: model, p_prompt_chars: promptChars });
+    const { data: reservationId, error: reserveError } = await db.rpc("reserve_model_call", { p_owner: owner, p_client_ip: ip, p_provider: "unknown", p_model: null, p_prompt_chars: promptChars });
     if (reserveError) return errorResponse("RATE_LIMIT_UNAVAILABLE", 503, cors);
     if (reservationId === null || reservationId === undefined) return errorResponse("RATE_LIMITED", 429, cors);
     audit = async (ok: boolean, status: number, responseChars: number | null) => {
@@ -56,10 +54,21 @@ Deno.serve(async (request) => {
       logged = true;
       await db.from("model_calls").update({ ok, status_code: status, latency_ms: Date.now() - started, response_chars: responseChars }).eq("id", reservationId);
     };
-    const { data: keyRow, error: keyError } = await db.from("user_api_keys").select("ciphertext,iv,base_url").eq("owner", owner).eq("provider", provider).maybeSingle();
-    if (keyError || !keyRow) {
+    const { data: modelRow, error: modelError } = await db.from("user_models").select("id,owner,credential_id,provider,model").eq("id", body.model_id.trim()).eq("owner", owner).maybeSingle();
+    if (modelError || !modelRow) {
       await audit(false, 404, null);
-      return errorResponse("KEY_NOT_FOUND", 404, cors);
+      return errorResponse("MODEL_NOT_FOUND", 404, cors);
+    }
+    provider = modelRow.provider;
+    model = modelRow.model;
+    if (!isKnownProvider(provider)) {
+      await audit(false, 404, null);
+      return errorResponse("MODEL_NOT_FOUND", 404, cors);
+    }
+    const { data: keyRow, error: keyError } = await db.from("user_api_credentials").select("ciphertext,iv,base_url,provider,owner").eq("id", modelRow.credential_id).eq("owner", owner).maybeSingle();
+    if (keyError || !keyRow || keyRow.provider !== provider || keyRow.owner !== owner) {
+      await audit(false, 404, null);
+      return errorResponse("MODEL_NOT_FOUND", 404, cors);
     }
     let endpoint: string;
     if (provider === "custom") {
@@ -86,7 +95,7 @@ Deno.serve(async (request) => {
       method: "POST",
       redirect: "manual",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model: model ?? (provider === "custom" ? "gpt-4o-mini" : PROVIDERS[provider as Exclude<Provider, "custom">].model), messages: body.messages, ...(body.max_tokens ? { max_tokens: body.max_tokens } : {}), ...(body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(body.response_format ? { response_format: body.response_format } : {}) }),
+      body: JSON.stringify({ model, messages: body.messages, ...(body.max_tokens ? { max_tokens: body.max_tokens } : {}), ...(body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(body.response_format ? { response_format: body.response_format } : {}) }),
       signal: AbortSignal.timeout(30000),
     });
     if (upstream.status >= 300 && upstream.status < 400) {
@@ -95,29 +104,12 @@ Deno.serve(async (request) => {
     }
     if (!upstream.ok) {
       await audit(false, upstream.status, null);
-      let detail = "";
-      try {
-        const text = await upstream.text();
-        try {
-          const parsed = JSON.parse(text);
-          const candidate = parsed?.error?.message ?? parsed?.error ?? parsed?.message ?? "";
-          detail = typeof candidate === "string" ? candidate : JSON.stringify(candidate);
-        } catch {
-          detail = text;
-        }
-      } catch {
-        detail = "";
-      }
-      detail = detail.replace(/\s+/g, " ").trim()
-        .replace(/sk-[A-Za-z0-9_-]{4,}/g, "sk-***")
-        .replace(/Bearer\s+[^\s]+/gi, "Bearer ***")
-        .slice(0, 180);
-      return response({ error: "PROVIDER_ERROR", upstream_status: upstream.status, detail }, 502, cors);
+      return response({ error: "PROVIDER_ERROR", upstream_status: upstream.status }, 502, cors);
     }
     const result = await upstream.json();
     const content = typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content : "";
     await audit(true, 200, content.length);
-    return response({ content, usage: result.usage ?? null, provider, model: model ?? result.model ?? null, request_id: result.id ?? null }, 200, cors);
+    return response({ content, usage: result.usage ?? null, provider, model, request_id: result.id ?? null }, 200, cors);
   } catch (error) {
     await audit(false, 502, null);
     if (error instanceof DOMException && error.name === "TimeoutError") {

@@ -219,14 +219,15 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     $('previewTitle').textContent = data.title;
     $('previewMeta').textContent = data.meta;
     $('firstPass').textContent = data.first;
+    $('previewTitle').hidden = false; $('previewMeta').hidden = false; $('firstPass').hidden = false;
     const modelFrame = $('modelPreview');
     if (data.body && window.WB_RENDER) {
       window.WB_RENDER.previewInto(modelFrame, window.WB_RENDER.sanitizeHtml(data.body));
       modelFrame.hidden = false;
-      $('preview').querySelectorAll(':scope > :not(#modelPreview):not(#requestJson)').forEach((el) => { el.hidden = true; });
+      $('preview').querySelectorAll(':scope > :not(#modelPreview)').forEach((el) => { el.hidden = true; });
     } else {
       modelFrame.hidden = true;
-      $('preview').querySelectorAll(':scope > :not(#modelPreview):not(#requestJson)').forEach((el) => { el.hidden = false; });
+      $('preview').querySelectorAll(':scope > :not(#modelPreview)').forEach((el) => { el.hidden = false; });
     }
     document.querySelectorAll('[data-version]').forEach((item) => {
       item.classList.toggle('active', Number(item.dataset.version) === currentVersion);
@@ -281,19 +282,6 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
   }
 
   /* ---------- BYOK ---------- */
-  function readModelConfig() {
-    try { return JSON.parse(lsGet('learning-model-settings', '{}')) || {}; }
-    catch (error) { return {}; }
-  }
-  let savedModelConfig = readModelConfig();
-
-  const PROXY_PROVIDERS = ['deepseek', 'qwen', 'doubao', 'kimi', 'zhipu', 'custom'];
-  const MAX_REQUEST_BYTES = 64 * 1024;
-  const providerSelect = $('providerSelect');
-  function hasOption(id) {
-    return Array.from(providerSelect.options).some((option) => option.value === id);
-  }
-  if (savedModelConfig.provider && hasOption(savedModelConfig.provider)) providerSelect.value = savedModelConfig.provider;
   const bridgePayload = (() => {
     const raw = window.WB_BRIDGE && window.WB_BRIDGE.decodeBridge(new URLSearchParams(location.search).get('bridge'));
     if (!raw) return null;
@@ -337,12 +325,12 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     if (note) note.textContent = '错题桥接预填 · 当前未发送。批量内容最多 5 题。';
     if (bridgePayload.truncated) notify('批量错题已截断，仅包含前 5 道');
   }
-  const providerMode = $('providerMode');
   const confirmBar = $('confirmBar');
   const pipelineStatus = $('pipelineStatus');
   const connBadge = $('connBadge');
   const composeNote = $('composeNote');
-  const api = { online: false, csrf: null, providers: [], pending: null, busy: false };
+  const api = { online: false, csrf: null, providers: [], pending: null, busy: false, models: [] };
+  const MAX_REQUEST_BYTES = 64 * 1024;
   const intake = window.WB_INTAKE;
   function renderIntake() {
     const box = $('intakeChips');
@@ -380,50 +368,23 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     } catch (error) { notify('未能读取链接，请导出文本或上传文件'); }
   });
 
-  function currentModel() {
-    return savedModelConfig.model || 'deepseek-chat';
-  }
   function setPipelineStatus(text) {
     pipelineStatus.textContent = text || '';
     pipelineStatus.hidden = !text;
   }
-  function showRequest(value) {
-    const pre = $('requestJson');
-    document.querySelectorAll('#preview > :not(#requestJson)').forEach((el) => { el.style.display = 'none'; });
-    pre.hidden = false;
-    pre.textContent = JSON.stringify(value, null, 2);
-  }
   function hideRequest() {
-    const pre = $('requestJson');
-    if (!pre) return;
-    pre.hidden = true;
-    pre.textContent = '';
-    document.querySelectorAll('#preview > :not(#requestJson)').forEach((el) => { el.style.display = ''; });
-  }
-  function renderProviderMode() {
-    const id = providerSelect.value;
-    if (!id || id === 'synthetic') {
-      providerMode.textContent = '仅本地合成';
-      providerMode.classList.remove('live');
-      return;
-    }
-    const item = api.providers.find((provider) => provider.id === id);
-    if (PROXY_PROVIDERS.includes(id)) {
-      providerMode.textContent = '安全代理调用 · ' + (item ? item.name : id);
-      providerMode.classList.add('live');
-      return;
-    }
-    providerMode.textContent = '仅目录 · 未接入代理（不可调用）';
-    providerMode.classList.remove('live');
+    const frame = $('modelPreview');
+    if (frame) frame.hidden = true;
+    document.querySelectorAll('#preview > :not(#modelPreview)').forEach((el) => { el.hidden = false; });
   }
   function cloudReady() {
-    return !!(window.WB_AUTH && window.WB_AUTH.session && window.WB_AUTH.session() && savedModelConfig.provider && savedModelConfig.model);
+    return !!(window.WB_AUTH && window.WB_AUTH.session && window.WB_AUTH.session());
   }
   function goOffline() {
     api.online = false;
     api.csrf = null;
     if (cloudReady()) {
-      if (providerSelect.value === 'synthetic' && hasOption(savedModelConfig.provider)) providerSelect.value = savedModelConfig.provider;
+      composeNote.textContent = '真实模型经安全代理调用；本地服务未连接仅影响链接抓取';
       connBadge.textContent = '云端代理模式 · 本地服务未连接';
       connBadge.classList.remove('conn-offline');
       composeNote.textContent = '真实模型经云端安全代理调用；本地服务未连接只影响链接抓取';
@@ -432,27 +393,9 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     } else {
       connBadge.textContent = '离线演示模式 · 未连接服务端';
       connBadge.classList.add('conn-offline');
-      composeNote.textContent = '离线演示：真实供应商仅在登录并确认后通过安全代理调用；合成模式可离线使用';
+      composeNote.textContent = '真实模型需登录并在个人设置配置；未配置或调用失败不会回退到演示内容';
     }
-    renderProviderMode();
     setPipelineStatus('');
-  }
-  async function loadProviders() {
-    const response = await fetch('/api/providers', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-    if (!response.ok) throw new Error('providers_unavailable');
-    const data = await response.json();
-    const list = Array.isArray(data && data.providers) ? data.providers : [];
-    api.providers = list;
-    list.forEach((item) => {
-      if (!item || typeof item.id !== 'string') return;
-      const option = Array.from(providerSelect.options).find((entry) => entry.value === item.id);
-      if (!option) return;
-      option.textContent = PROXY_PROVIDERS.includes(item.id)
-        ? item.name + (item.callable ? ' · 已验证' : ' · 代理已接入')
-        : item.name + ' · 仅目录';
-      option.disabled = !PROXY_PROVIDERS.includes(item.id);
-    });
-    if (!hasOption(providerSelect.value)) providerSelect.value = 'synthetic';
   }
   function postJson(path, body) {
     return fetch(path, {
@@ -487,8 +430,9 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     const normalized = renderer.normalizeModelOutput(content);
     const html = renderer.sanitizeHtml(normalized.html);
     renderer.previewInto($('modelPreview'), html);
-    $('preview').querySelectorAll(':scope > :not(#modelPreview):not(#requestJson)').forEach((el) => { el.hidden = true; });
+    $('preview').querySelectorAll(':scope > :not(#modelPreview)').forEach((el) => { el.hidden = true; });
     $('modelPreview').hidden = false;
+    $('preview').querySelectorAll(':scope > :not(#modelPreview)').forEach((el) => { el.hidden = true; });
     appendAssistant('学习助手 · 安全代理结果 · 需人工复核', normalized.suggestion || '已生成安全预览，请在右侧检查候选内容。',
       '本结果由安全模型代理返回，需人工复核后才能进入正式内容。');
     return { html, suggestion: normalized.suggestion };
@@ -496,98 +440,76 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
 
   async function generatePreview(instruction) {
     if (api.busy) return;
-    const provider = providerSelect.value || 'synthetic';
-    if (provider !== 'synthetic' && (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session())) {
-      notify('请先登录后调用真实模型');
-      return;
-    }
-    if (provider !== 'synthetic') {
-      byokPreview(instruction);
-      return;
-    }
-    api.busy = true;
-    setPipelineStatus('正在生成发送预览…');
-    try {
-      const response = await postJson('/api/preview', { instruction, provider, template_version: 'learning-html-v1' });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.session || !data.approval) throw new Error(data.error || ('http_' + response.status));
-      api.pending = { session: data.session, approval: data.approval, provider: data.provider || provider };
-      showRequest(data.request);
-      confirmBar.hidden = false;
-      setPipelineStatus('已生成预览 · 合成模式只使用内置合成样例，你的自由输入与附件不会发送' + (intake && intake.items.length ? '（已忽略 ' + intake.items.length + ' 个附件）' : ''));
-      notify('已生成发送预览，尚未调用任何服务');
-    } catch (error) {
-      api.pending = null;
-      confirmBar.hidden = true;
-      hideRequest();
-      const code = error && error.message ? error.message : 'preview_failed';
-      setPipelineStatus('预览失败：' + code);
-      notify('预览失败：' + code);
-    } finally {
-      api.busy = false;
-    }
+    await byokPreview(instruction);
   }
 
   async function confirmSend() {
     if (api.busy || !api.pending) return;
-    const pending = api.pending;
-    if (pending.provider !== 'synthetic') { await confirmByok(pending); return; }
-    api.busy = true;
-    setPipelineStatus('正在发送确认请求…');
-    try {
-      const response = await postJson('/api/confirm', { session: pending.session, approval: pending.approval });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || ('http_' + response.status));
-      renderResult(data, pending.provider);
-      api.pending = null;
-      confirmBar.hidden = true;
-      hideRequest();
-      setPipelineStatus('调用完成 · 结果需人工复核');
-    } catch (error) {
-      const code = error && error.message ? error.message : 'confirm_failed';
-      setPipelineStatus('发送失败：' + code);
-      notify('发送失败：' + code);
-    } finally {
-      api.busy = false;
-    }
+    await confirmByok(api.pending);
   }
 
-  function buildByokBody(instruction) {
+  function buildByokBody(instruction, modelId) {
     const promptSpec = window.WB_PROMPTS.composePrompt(promptSelect.value, templateSelect.value, instruction);
+    const context = intake ? intake.getContext() : '';
     return {
       mode: 'byok',
       source: bridgePayload ? 'wrongbook' : 'model',
       prompt_id: promptSpec.prompt_id,
       template_id: promptSpec.template_id,
-      provider: providerSelect.value,
-      url: '云端安全模型代理',
+      model_id: modelId,
       body: {
-        provider: providerSelect.value,
-        model: currentModel(),
-        messages: [{ role: 'system', content: promptSpec.systemPrompt }, { role: 'user', content: promptSpec.instruction }],
+        model_id: modelId,
+        messages: [{ role: 'system', content: promptSpec.systemPrompt }, { role: 'user', content: promptSpec.instruction + context }],
         temperature: 0,
         max_tokens: 2048,
         response_format: { type: 'json_object' }
       }
     };
   }
-  function collectByok(instruction) {
-    if (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session()) {
-      notify('请先登录并在密钥设置中保存该供应商的云端 Key');
-      return null;
-    }
-    const provider = providerSelect.value || savedModelConfig.provider || 'deepseek';
-    if (!PROXY_PROVIDERS.includes(provider)) {
-      notify('该供应商尚未接入安全代理，请选择 DeepSeek 等已接入项');
-      return null;
-    }
-    const pending = buildByokBody(instruction);
-    pending.provider = provider;
-    return pending;
+  function renderModelChoices(catalog) {
+    const select = $('modelSelect');
+    const models = Array.isArray(catalog.models) ? catalog.models : [];
+    const selectedId = select.value;
+    select.replaceChildren();
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = '使用默认模型';
+    select.append(placeholder);
+    models.forEach(function (item) {
+      if (!item || !item.id) return;
+      const option = document.createElement('option');
+      option.value = String(item.id);
+      option.textContent = [item.credential_label, item.provider, item.model].filter(Boolean).join(' · ');
+      select.append(option);
+    });
+    const valid = models.some(function (item) { return item && String(item.id) === String(selectedId); });
+    select.disabled = models.length === 0;
+    select.value = valid ? String(selectedId) : '';
+    return select.value;
   }
-  function byokPreview(instruction) {
-    const pending = collectByok(instruction);
-    if (!pending) return;
+  async function collectByok(instruction) {
+    if (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session()) {
+      notify('请先登录后使用已保存的模型');
+      return null;
+    }
+    try {
+      const catalog = await window.WB_MODEL.listModels();
+      api.models = Array.isArray(catalog.models) ? catalog.models : [];
+      renderModelChoices(catalog);
+      const modelId = $('modelSelect').value || catalog.default_model_id;
+      if (!modelId || !api.models.some(function (item) { return item && String(item.id) === String(modelId); })) {
+        notify('尚未选择模型或设置手动默认模型，请先前往个人设置配置');
+        return null;
+      }
+      return buildByokBody(instruction, modelId);
+    } catch (error) {
+      notify('模型配置加载失败：' + error.message);
+      return null;
+    }
+  }
+  async function byokPreview(instruction) {
+    const pending = await collectByok(instruction);
+    if (!pending) return false;
     const bytes = requestBytes(pending.body);
     if (bytes > MAX_REQUEST_BYTES) {
       api.pending = null;
@@ -599,14 +521,15 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       return;
     }
     api.pending = pending;
-    showRequest({ method: 'POST', url: pending.url, headers: { 'Content-Type': 'application/json', Authorization: '***' }, body: pending.body });
+    hideRequest();
     confirmBar.hidden = false;
-    setPipelineStatus('已生成 BYOK 预览 · 确认后经安全模型代理调用，不会向供应商直接发送浏览器请求');
+    setPipelineStatus('已生成 HTML 预览 · 确认后通过安全模型代理调用');
     notify('已生成预览，尚未发送任何请求');
+    return true;
   }
   async function confirmByok(pending) {
     if (!window.WB_AUTH || !window.WB_AUTH.session || !window.WB_AUTH.session()) {
-      notify('请先登录并在密钥设置中保存该供应商的云端 Key');
+      notify('请先登录后使用个人设置中已保存的模型');
       return;
     }
     if (pending.paid && !pending.candidate) {
@@ -648,7 +571,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       setPipelineStatus('正在保存来源信息…');
       const provenanceResponse = await postJson('/api/version-provenance', {
         version_id: savedId, origin_kind: pending.source || 'model', template_id: pending.template_id, prompt_id: pending.prompt_id,
-        provider: pending.provider, model: pending.body.model
+        provider: 'secure-proxy', model: pending.model_id
       });
       const provenance = await provenanceResponse.json().catch(() => ({}));
       if (!provenanceResponse.ok || !provenance.id) {
@@ -670,9 +593,9 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
         api.pending = pending;
         setPipelineStatus('模型已调用成功，但正文保存失败：' + message + '。再次点击“确认发送”只重试保存，不会重复调用模型。');
       } else {
-        setPipelineStatus(message);
+        setPipelineStatus('模型调用失败：' + message);
       }
-      notify(message);
+      notify('模型调用失败：' + message);
     } finally { api.busy = false; }
   }
 
@@ -697,23 +620,7 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
     notify('已创建 v' + nextId + '，新版本已保存在本机');
   }
 
-  function syncModelConfig() {
-    const next = readModelConfig();
-    savedModelConfig = next;
-    if (next.provider && hasOption(next.provider)) providerSelect.value = next.provider;
-    renderProviderMode();
-  }
-  window.addEventListener('storage', (event) => { if (event.key === 'learning-model-settings') syncModelConfig(); });
-  window.addEventListener('focus', syncModelConfig);
-
   /* ---------- 事件绑定 ---------- */
-  providerSelect.addEventListener('change', () => {
-    api.pending = null;
-    confirmBar.hidden = true;
-    hideRequest();
-    renderProviderMode();
-  });
-
   $('confirmBtn').addEventListener('click', confirmSend);
   $('cancelBtn').addEventListener('click', () => {
     api.pending = null;
@@ -797,44 +704,21 @@ try{const t=localStorage.getItem('learning-demo-theme');document.documentElement
       connBadge.textContent = '已连接本地服务';
       connBadge.classList.remove('conn-offline');
       composeNote.textContent = '两步确认：生成预览不会发送，确认后才调用一次';
-      try { await loadProviders(); } catch (error) { /* 目录失败不影响合成模式 */ }
-      renderProviderMode();
     } catch (error) {
       goOffline();
     }
   })();
 
 
-  $('composer').addEventListener('submit', (event) => {
+  $('composer').addEventListener('submit', async (event) => {
     event.preventDefault();
     const field = $('prompt');
     const value = field.value.trim();
     const task = $('taskSelect') ? $('taskSelect').value : '整理学习知识点';
-    const provider = providerSelect.value || 'synthetic';
     const context = intake ? intake.getContext() : '';
     const instruction = (value ? task + '：' + value : task) + context;
-
-    if (bridgePayload) {
-      const configured = savedModelConfig.provider && savedModelConfig.model;
-      if (!configured || provider === 'synthetic') {
-        notify('尚未设置或选择模型，请先前往设置配置 Key');
-        location.href = 'settings.html';
-        return;
-      }
-      appendUser(value || task);
-      byokPreview(instruction);
-      field.value = '';
-      return;
-    }
     appendUser(value || task);
-
-    if (provider !== 'synthetic') { byokPreview(instruction); field.value = ''; return; }
-    if (api.online) {
-      const ignored = [value ? '自由输入' : '', intake && intake.items.length ? intake.items.length + ' 个附件' : ''].filter(Boolean).join('、');
-      setPipelineStatus('合成模式按任务类型生成' + (ignored ? '；已忽略' + ignored + '（仅真实模型调用会带上上下文）' : '') + '。');
-      generatePreview(task); return;
-    }
-    localPreview(value || task);
+    await generatePreview(instruction);
     field.value = '';
   });
 

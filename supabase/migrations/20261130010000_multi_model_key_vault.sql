@@ -15,6 +15,32 @@ create table if not exists public.user_api_credentials (
   unique (owner, legacy_provider)
 );
 
+insert into public.user_api_credentials (id, owner, legacy_provider, label, provider, ciphertext, iv, key_version, last4, base_url, created_at, updated_at)
+select
+  md5(owner::text || ':' || provider)::uuid,
+  owner,
+  provider,
+  'Migrated ' || provider,
+  provider,
+  ciphertext,
+  iv,
+  key_version,
+  last4,
+  base_url,
+  created_at,
+  updated_at
+from public.user_api_keys
+on conflict (owner, legacy_provider) do update set
+  label = excluded.label,
+  provider = excluded.provider,
+  ciphertext = excluded.ciphertext,
+  iv = excluded.iv,
+  key_version = excluded.key_version,
+  last4 = excluded.last4,
+  base_url = excluded.base_url,
+  created_at = excluded.created_at,
+  updated_at = excluded.updated_at;
+
 do $$
 begin
   if exists (
@@ -43,32 +69,6 @@ begin
   end if;
 end
 $$;
-
-insert into public.user_api_credentials (id, owner, legacy_provider, label, provider, ciphertext, iv, key_version, last4, base_url, created_at, updated_at)
-select
-  md5(owner::text || ':' || provider)::uuid,
-  owner,
-  provider,
-  'Migrated ' || provider,
-  provider,
-  ciphertext,
-  iv,
-  key_version,
-  last4,
-  base_url,
-  created_at,
-  updated_at
-from public.user_api_keys
-on conflict (owner, legacy_provider) do update set
-  label = excluded.label,
-  provider = excluded.provider,
-  ciphertext = excluded.ciphertext,
-  iv = excluded.iv,
-  key_version = excluded.key_version,
-  last4 = excluded.last4,
-  base_url = excluded.base_url,
-  created_at = excluded.created_at,
-  updated_at = excluded.updated_at;
 
 create table if not exists public.user_models (
   id uuid primary key default gen_random_uuid(),

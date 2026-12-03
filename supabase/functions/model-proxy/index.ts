@@ -40,7 +40,10 @@ Deno.serve(async (request) => {
   }
   const ip = clientIp(request);
   const quota = await checkQuota(owner, db);
-  if (!quota.allowed) return response({ error: "QUOTA_EXCEEDED", plan: quota.plan, quota: quota.quota }, 429, cors);
+  if (!quota.allowed) {
+    if (quota.unavailable) return errorResponse("QUOTA_UNAVAILABLE", 503, cors);
+    return response({ error: "QUOTA_EXCEEDED", plan: quota.plan, quota: quota.quota }, 429, cors);
+  }
   let provider = "unknown";
   let model: string | null = null;
   let promptChars = 0;

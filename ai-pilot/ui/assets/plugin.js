@@ -99,6 +99,24 @@
     });
   }
 
+  function createTicket() {
+    if (!signedIn()) { setStatus('请先登录后生成登录票据'); return Promise.resolve(null); }
+    setStatus('正在生成登录票据…');
+    return request(authEndpoint + '?action=ticket', 'POST', {}).then(function (data) {
+      var ticket = data && data.ticket;
+      if (!ticket) throw new Error('未获取到登录票据');
+      var value = $('pluginTicketValue');
+      var secret = $('pluginTicketSecret');
+      if (value) value.textContent = ticket;
+      if (secret) secret.hidden = false;
+      setStatus('登录票据已生成，5 分钟内有效，请粘贴到命令行 login.mjs');
+      return ticket;
+    }).catch(function (error) {
+      setStatus('生成登录票据失败：' + error.message);
+      return null;
+    });
+  }
+
   function revokeToken(id) {
     if (!signedIn()) { setStatus('请先登录后撤销插件令牌'); return Promise.resolve(); }
     if (!window.confirm('撤销后该令牌将立即失效，确定撤销？')) return Promise.resolve();
@@ -145,6 +163,7 @@
   window.WB_PLUGIN = {
     listTokens: listTokens,
     createToken: createToken,
+    createTicket: createTicket,
     revokeToken: revokeToken,
     getUsage: getUsage,
     refresh: refresh
@@ -152,5 +171,7 @@
 
   var createButton = $('createPluginToken');
   if (createButton) createButton.addEventListener('click', createToken);
+  var ticketButton = $('createPluginTicket');
+  if (ticketButton) ticketButton.addEventListener('click', createTicket);
   refresh();
 })();

@@ -1,3 +1,4 @@
+import re
 import shutil
 import subprocess
 import unittest
@@ -27,6 +28,26 @@ class PluginSettingsContractTests(unittest.TestCase):
             with self.subTest(element_id=element_id):
                 self.assertIn(f'id="{element_id}"', html)
         self.assertIn("TRAE 插件", html)
+
+    def test_settings_page_exposes_one_time_login_ticket(self):
+        html = HTML.read_text(encoding="utf-8")
+        for element_id in ("createPluginTicket", "pluginTicketSecret", "pluginTicketValue"):
+            with self.subTest(element_id=element_id):
+                self.assertIn(f'id="{element_id}"', html)
+        self.assertIn("login.mjs", html)
+        self.assertIn("一次性票据", html)
+
+    def test_plugin_client_creates_ticket_without_exchanging(self):
+        script = PLUGIN_JS.read_text(encoding="utf-8")
+        match = re.search(r"function createTicket\(\)[\s\S]*?\n  \}", script)
+        self.assertIsNotNone(match, "createTicket 未定义")
+        body = match.group(0)
+        self.assertIn("?action=ticket", body)
+        self.assertNotIn("exchange", body)
+        self.assertIn("pluginTicketValue", body)
+        self.assertIn("pluginTicketSecret", body)
+        self.assertRegex(script, r"createTicket\s*:\s*createTicket")
+        self.assertIn("$('createPluginTicket')", script)
 
     def test_plugin_script_loads_before_settings_script(self):
         html = HTML.read_text(encoding="utf-8")

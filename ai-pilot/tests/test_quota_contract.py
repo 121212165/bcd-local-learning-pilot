@@ -20,7 +20,7 @@ class QuotaContractTests(unittest.TestCase):
         self.assertIn('export const DEFAULT_PLAN = "free";', source)
         self.assertIn("export const DEFAULT_QUOTA = 1000;", source)
         self.assertIn("export async function checkQuota(owner: string, db: any)", source)
-        self.assertIn("Promise<{ allowed: boolean; plan: string; quota: number; used: number }>", source)
+        self.assertIn("Promise<{ allowed: boolean; plan: string; quota: number; used: number; unavailable: boolean }>", source)
 
     def test_checker_reads_user_plans_and_counts_month_calls(self):
         source = QUOTA.read_text(encoding="utf-8")
@@ -57,6 +57,30 @@ class QuotaContractTests(unittest.TestCase):
         self.assertRegex(source, r"quota\.allowed|!quota\.allowed")
         self.assertRegex(source, r"quota\.plan")
         self.assertRegex(source, r"quota\.quota")
+
+    def test_checker_fails_closed_when_plan_or_count_unavailable(self):
+        source = QUOTA.read_text(encoding="utf-8")
+        self.assertIn("unavailable: boolean", source)
+        self.assertEqual(source.count("unavailable: true"), 2, "plan and count errors must both flag unavailable")
+        self.assertIn("unavailable: false", source)
+        error_branches = re.findall(r"return\s*\{[^}]*unavailable:\s*true[^}]*\}", source)
+        self.assertEqual(len(error_branches), 2)
+        for branch in error_branches:
+            self.assertIn("allowed: false", branch, "unavailable quota checks must not fail open")
+        self.assertNotRegex(source, r"(?:planError|countError)[^;]{0,200}?allowed:\s*true")
+
+    def test_proxy_returns_503_when_quota_check_is_unavailable(self):
+        source = PROXY.read_text(encoding="utf-8")
+        self.assertIn('"QUOTA_UNAVAILABLE"', source)
+        self.assertRegex(source, r"quota\.unavailable")
+        start = source.index("if (!quota.allowed)")
+        end = source.index("let provider =", start)
+        block = source[start:end]
+        self.assertIn('"QUOTA_UNAVAILABLE"', block)
+        self.assertIn("503", block)
+        self.assertIn('"QUOTA_EXCEEDED"', block)
+        self.assertIn("429", block)
+        self.assertLess(block.index("QUOTA_UNAVAILABLE"), block.index("QUOTA_EXCEEDED"))
 
     def test_proxy_accepts_plugin_tokens_after_service_db_creation(self):
         source = PROXY.read_text(encoding="utf-8")

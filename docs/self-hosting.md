@@ -67,6 +67,18 @@ supabase functions deploy --project-ref <self-hosted-ref>
 也可以直接用容器内已挂载的目录运行。部署后确认 `supabase-functions` 健康：
 `docker compose --profile full logs -f supabase-functions`。
 
+### TRAE 插件相关函数
+
+`plugin-auth`、`mcp-gateway`、`model-proxy` 需要关闭平台级 JWT 预校验，
+由函数内部自行校验 Supabase JWT、一次性票据或插件令牌：
+
+```bash
+supabase functions deploy plugin-auth mcp-gateway model-proxy \
+  --no-verify-jwt --project-ref <self-hosted-ref>
+```
+
+部署后，前端设置页的「TRAE 插件」卡片即可创建令牌与查看用量。
+
 ## 常见问题
 
 **端口 8080 被占用？**

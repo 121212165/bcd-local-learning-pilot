@@ -1,0 +1,97 @@
+# 学习工作台 · 自托管编排
+#
+# 默认（轻量档）：仅启动静态前端，数据层使用云 Supabase。
+#   docker compose up -d web
+#
+# 完整档：同时启动自托管 Supabase 栈（数据库 / 认证 / REST / Edge Functions）。
+#   docker compose --profile full up -d
+#
+# 敏感值一律通过环境变量注入，未设置时使用可运行的默认值，因此没有 .env
+# 也能通过 `docker compose config -q`。生产环境务必在 .env 中覆盖。
+
+name: learning-workbench
+
+services:
+  # ---------- 轻量档：静态站 ----------
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "${WORKBENCH_PORT:-8080}:80"
+    volumes:
+      - ./ai-pilot/ui:/usr/share/nginx/html:ro
+    restart: unless-stopped
+
+  # ---------- 完整档：自托管 Supabase ----------
+  supabase-db:
+    profiles: ["full"]
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+    volumes:
+      - supabase-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  supabase-auth:
+    profiles: ["full"]
+    image: supabase/gotrue:v2.170.0
+    depends_on:
+      supabase-db:
+        condition: service_healthy
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${API_EXTERNAL_URL:-http://localhost:9999}
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@supabase-db:5432/${POSTGRES_DB:-postgres}?search_path=auth&sslmode=disable
+      GOTRUE_SITE_URL: ${SITE_URL:-http://localhost:8080}
+      GOTRUE_JWT_SECRET: ${JWT_SECRET:-change-me-to-a-random-32-characters-secret}
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+    ports:
+      - "${AUTH_PORT:-9999}:9999"
+    restart: unless-stopped
+
+  supabase-rest:
+    profiles: ["full"]
+    image: postgrest/postgrest:v12.2.3
+    depends_on:
+      supabase-db:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD:-postgres}@supabase-db:5432/${POSTGRES_DB:-postgres}
+      PGRST_DB_SCHEMAS: ${PGRST_DB_SCHEMAS:-public}
+      PGRST_DB_ANON_ROLE: ${PGRST_DB_ANON_ROLE:-anon}
+      PGRST_JWT_SECRET: ${JWT_SECRET:-change-me-to-a-random-32-characters-secret}
+      PGRST_SERVER_PORT: 3000
+    ports:
+      - "${REST_PORT:-3000}:3000"
+    restart: unless-stopped
+
+  supabase-functions:
+    profiles: ["full"]
+    image: supabase/edge-runtime:v1.58.2
+    depends_on:
+      supabase-db:
+        condition: service_healthy
+    volumes:
+      - ./supabase/functions:/home/deno/functions:ro
+      - ./supabase/migrations:/home/deno/migrations:ro
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:-http://supabase-rest:3000}
+      SUPABASE_ANON_KEY: ${ANON_KEY:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY:-}
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-random-32-characters-secret}
+    command: ["start", "--main-service", "/home/deno/functions"]
+    ports:
+      - "${FUNCTIONS_PORT:-9000}:9000"
+    restart: unless-stopped
+
+volumes:
+  supabase-db-data:

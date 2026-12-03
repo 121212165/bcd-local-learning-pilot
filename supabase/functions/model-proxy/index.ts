@@ -1,6 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, originAllowed } from "../_shared/cors.ts";
 import { decryptSecret } from "../_shared/crypto.ts";
+import { verifyPluginToken } from "../_shared/plugin_tokens.ts";
+import { checkQuota } from "../_shared/quota.ts";
 import { PROVIDERS, customChatEndpoint, isKnownProvider, resolvesToPublicHost, validCustomUrl, type Provider } from "../_shared/providers.ts";
 
 const response = (body: unknown, status: number, headers: HeadersInit) => new Response(JSON.stringify(body), { status, headers: { ...Object.fromEntries(new Headers(headers)), "Content-Type": "application/json" } });
@@ -16,7 +18,7 @@ Deno.serve(async (request) => {
   const origin = request.headers.get("origin");
   const cors = corsHeaders(origin);
   if (request.method === "OPTIONS") return new Response(null, { status: originAllowed(origin) ? 204 : 403, headers: cors });
-  if (!originAllowed(origin)) return errorResponse("ORIGIN_FORBIDDEN", 403, cors);
+  if (origin !== null && !originAllowed(origin)) return errorResponse("ORIGIN_FORBIDDEN", 403, cors);
   if (request.method !== "POST") return errorResponse("METHOD_NOT_ALLOWED", 405, cors);
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
@@ -24,12 +26,24 @@ Deno.serve(async (request) => {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!url || !anon || !service) return errorResponse("SERVER_CONFIG_ERROR", 500, cors);
   if (!token) return errorResponse("AUTH_REQUIRED", 401, cors);
-  const authClient = createClient(url, anon, { global: { headers: { Authorization: `Bearer ${token}` } } });
-  const { data: authData, error: authError } = await authClient.auth.getUser();
-  if (authError || !authData.user) return errorResponse("AUTH_INVALID", 401, cors);
   const db = createClient(url, service);
-  const owner = authData.user.id;
+  let owner: string;
+  if (token.startsWith("lwb_")) {
+    const pluginAuth = await verifyPluginToken(request, db);
+    if (!pluginAuth) return errorResponse("AUTH_INVALID", 401, cors);
+    owner = pluginAuth.owner;
+  } else {
+    const authClient = createClient(url, anon, { global: { headers: { Authorization: `Bearer ${token}` } } });
+    const { data: authData, error: authError } = await authClient.auth.getUser();
+    if (authError || !authData.user) return errorResponse("AUTH_INVALID", 401, cors);
+    owner = authData.user.id;
+  }
   const ip = clientIp(request);
+  const quota = await checkQuota(owner, db);
+  if (!quota.allowed) {
+    if (quota.unavailable) return errorResponse("QUOTA_UNAVAILABLE", 503, cors);
+    return response({ error: "QUOTA_EXCEEDED", plan: quota.plan, quota: quota.quota }, 429, cors);
+  }
   let provider = "unknown";
   let model: string | null = null;
   let promptChars = 0;

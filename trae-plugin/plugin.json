@@ -1,0 +1,19 @@
+{
+  "id": "learning-workbench",
+  "name": "学习工作台",
+  "version": "0.1.0",
+  "description": "在 TRAE 中把课程资料变成问答卡片，支持考前突击与每日复习，模型调用统一走学习工作台网关。",
+  "skills": [
+    "skills/course-to-cards",
+    "skills/exam-cram",
+    "skills/daily-review"
+  ],
+  "mcp": {
+    "config": ".mcp.json",
+    "transport": "stdio"
+  },
+  "interface": {
+    "displayName": "学习工作台",
+    "entry": "https://37l3kc09v678f6hb5gz.traesite.cn/settings.html"
+  }
+}

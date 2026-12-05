@@ -37,6 +37,21 @@ python ai-pilot/scripts/learning_server.py
 2. 将 `trae-plugin/` 作为本地插件加载。
 3. 在 TRAE 中调用 `list_courses`、`ask_model`、`make_cards`。
 
+## DSH 插件生态
+
+本仓同时作为 DSH（DeepSeek Harness）插件开发的协作看板。已发布 3 个 Host 插件（MIT，独立仓库、独立版本 `v0.1.0`）：
+
+| 插件 | 入口 | 作用 |
+|---|---|---|
+| [工作区护栏](https://github.com/121212165/dsh-plugin-workspace-guard) | `/guard` `/guard-check` `/guard-log` | 写 `.env`、私钥、云凭据前拦截，危险命令执行前拒绝，违规落 JSONL |
+| [审计账本](https://github.com/121212165/dsh-plugin-audit-ledger) | `/audit` `/audit-verify` `/audit-stats` `/audit-export` | 工具调用写哈希链 JSONL，可验篡改、按工具统计、导出 |
+| [密钥扫描](https://github.com/121212165/dsh-plugin-secret-scan) | `/secrets` `/secrets-export` | 正则 + 熵检测扫工作区密钥，遵守 `.gitignore`，掩码输出，CSV/SARIF |
+
+- 市集上架：[dsh-market-data PR #29](https://github.com/121212165/dsh-market-data/pull/29)
+- 多 Agent 协作协议：[docs/agent-workspaces/README.md](docs/agent-workspaces/README.md)
+- 开发经验与可复用资源：[DSH 插件开发 Playbook](docs/agent-workspaces/DSH-PLUGIN-PLAYBOOK.md)
+- 并行开发时按协议使用独立分支（`agent/workspace-a-20261205` / `agent/workspace-b-20261205`）与独立工作目录，先认领插件 id 再开工。
+
 ## 自托管
 
 - 轻量档：静态站 + 你自建的 Supabase 项目，见 [docs/self-hosting.md](docs/self-hosting.md)。
@@ -54,6 +69,7 @@ python ai-pilot/scripts/learning_server.py
 - [V7.0 发布说明](ai-pilot/docs/V7.0-RELEASE.md)
 - [自托管说明](docs/self-hosting.md)
 - [实施计划](docs/superpowers/plans/2026-12-03-trae-native-product.md)
+- [DSH 插件协作与开发手册](docs/agent-workspaces/DSH-PLUGIN-PLAYBOOK.md)
 
 ## 许可证
 

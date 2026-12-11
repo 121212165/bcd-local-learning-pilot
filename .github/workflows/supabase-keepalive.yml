@@ -1,0 +1,35 @@
+name: Supabase Keep Alive
+
+on:
+  schedule:
+    # 每天 03:17 UTC 触发，避免免费项目因 7 天无活动被暂停
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ping Supabase REST and Auth
+        env:
+          SUPABASE_URL: https://jgqvyupnjaktfydwrbwt.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          rest=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 \
+            "$SUPABASE_URL/rest/v1/" -H "apikey: $SUPABASE_ANON_KEY")
+          auth=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 \
+            "$SUPABASE_URL/auth/v1/health" -H "apikey: $SUPABASE_ANON_KEY")
+          echo "REST=$rest AUTH=$auth"
+          if [ "$rest" -eq 000 ] || [ "$auth" -eq 000 ]; then
+            echo "Supabase 不可达，可能已暂停"
+            exit 1
+          fi
+          if [ "$rest" -ge 500 ]; then
+            echo "Supabase REST 异常"
+            exit 1
+          fi
